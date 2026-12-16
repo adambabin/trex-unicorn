@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The home-screen icon: the T-Rex (left) and the Unicorn (right), heads together. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a6e07e"/>
+      <stop offset="1" stop-color="#4f9e55"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <!-- jungle leaves in the corners -->
+  <g fill="#2f7d3b">
+    <ellipse cx="40" cy="70" rx="70" ry="28" transform="rotate(-30 40 70)"/>
+    <ellipse cx="470" cy="60" rx="70" ry="26" transform="rotate(25 470 60)"/>
+    <ellipse cx="256" cy="520" rx="300" ry="70"/>
+  </g>
+
+  <g stroke="#1b1b2f" stroke-width="10" stroke-linejoin="round" stroke-linecap="round">
+    <!-- ===== T-Rex ===== -->
+    <!-- neck -->
+    <path d="M30 520 L60 330 Q120 300 170 340 L190 520 Z" fill="#3d9a4a"/>
+    <!-- head: big round skull with a long snout pointing right -->
+    <path d="M40 300 Q30 190 120 170 Q200 155 250 200 Q275 225 270 260
+             L262 300 Q200 318 150 330 Q80 345 40 300 Z" fill="#56b860"/>
+    <!-- lower jaw, open in a grin -->
+    <path d="M70 318 Q150 352 255 318 Q250 360 170 375 Q100 380 70 318 Z" fill="#3d9a4a"/>
+    <!-- belly-coloured mouth inside -->
+    <path d="M150 330 Q205 322 255 312 Q240 340 180 348 Z" fill="#d62839" stroke-width="6"/>
+    <!-- back spikes -->
+    <path d="M60 205 L50 165 L88 183 M95 178 L95 140 L125 170" fill="#2f7d3b"/>
+    <!-- nostril -->
+    <circle cx="248" cy="228" r="5" fill="#1b1b2f" stroke="none"/>
+    <!-- teeth -->
+    <path d="M175 326 L183 344 L193 323 M210 320 L218 336 L227 316" fill="#ffffff" stroke-width="5"/>
+
+    <!-- ===== Unicorn ===== -->
+    <!-- neck -->
+    <path d="M330 520 L350 360 Q420 330 470 380 L490 520 Z" fill="#e9e4f5"/>
+    <!-- rainbow mane down the back of the neck -->
+    <path d="M440 210 Q500 240 488 300 Q520 340 490 380 Q515 430 485 470 L455 470 Q470 420 450 380 Q470 330 445 300 Q455 250 420 225 Z" fill="#ff8fc8"/>
+    <path d="M425 235 Q470 260 458 305 Q485 345 462 382 Q478 420 462 460 L445 460 Q452 420 438 385 Q455 345 432 305 Q440 265 410 245 Z" fill="#b892ff" stroke-width="6"/>
+    <!-- head: muzzle points down-left toward the T-Rex -->
+    <path d="M440 260 Q450 200 390 190 Q330 185 300 250 Q280 300 285 330
+             Q290 365 330 360 Q370 355 395 330 Q445 310 440 260 Z" fill="#ffffff"/>
+    <!-- pink muzzle -->
+    <ellipse cx="315" cy="330" rx="32" ry="28" fill="#ffe3ef" stroke-width="7"/>
+    <circle cx="305" cy="328" r="4.5" fill="#1b1b2f" stroke="none"/>
+    <!-- ear -->
+    <path d="M405 200 L430 150 L440 215 Z" fill="#ffffff"/>
+    <path d="M415 200 L429 170 L433 205 Z" fill="#ff8fc8" stroke="none"/>
+    <!-- forelock -->
+    <path d="M360 195 Q350 160 395 168 Q405 185 395 200 Z" fill="#7ad3ff" stroke-width="7"/>
+    <!-- golden horn -->
+    <path d="M340 198 L318 70 L392 184 Z" fill="#ffc93c" stroke-width="8"/>
+    <path d="M334 158 L372 150 M327 118 L350 113" stroke="#e09f1f" stroke-width="6" fill="none"/>
+  </g>
+
+  <!-- eyes, drawn like the game's: white, dark pupil looking at the friend, sparkle -->
+  <g stroke="#1b1b2f" stroke-width="6">
+    <circle cx="175" cy="222" r="26" fill="#ffffff"/>
+    <circle cx="362" cy="250" r="23" fill="#ffffff"/>
+  </g>
+  <circle cx="186" cy="224" r="14" fill="#1b1b2f"/>
+  <circle cx="352" cy="252" r="13" fill="#1b1b2f"/>
+  <circle cx="190" cy="218" r="5" fill="#ffffff"/>
+  <circle cx="356" cy="246" r="5" fill="#ffffff"/>
+  <!-- unicorn cheek and a little heart between them -->
+  <circle cx="380" cy="300" r="12" fill="#ff8fc8" opacity="0.8"/>
+  <path d="M268 140 C268 120 240 118 240 138 C240 155 268 168 268 178 C268 168 296 155 296 138 C296 118 268 120 268 140 Z" fill="#ff5c8a" stroke="#1b1b2f" stroke-width="6"/>
+</svg>
