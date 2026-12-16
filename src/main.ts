@@ -5,6 +5,8 @@ import * as Phaser from 'phaser';
 import { cleanCode } from './net';
 import { guestAskNext, hostLevelStarted, hostRoom, inviteLink, joinGame, leave, online } from './online';
 import { PlayScene } from './play';
+import { GEMS_PER_STAR, buyUpgrade, earnLevel, earnMission, profile } from './profile';
+import { UPGRADES, UPGRADE_KEYS, nextCost } from './sim/upgrades';
 import { LEVELS_PER_MISSION, levelLost, levelWon, newMission, resumeMission, saveMission, savedMission, session, starsFor, startLevel } from './session';
 import { sfx, unlockAudio } from './sfx';
 import type { HeroKind } from './sim/world';
@@ -70,7 +72,9 @@ session.onEnd = (won) => {
   } else {
     const stars = starsFor(w), level = m.index;
     const more = guest ? level < LEVELS_PER_MISSION : levelWon(stars);
-    const line = `${starRow(stars)}  ·  Time ${clock(w.time)} (target ${clock(w.level.par)})`;
+    // Both players bank the gems and stars on their own phone.
+    const gems = earnLevel(level, stars, w.gems, w.time);
+    const line = `${starRow(stars)}  ·  Time ${clock(w.time)} (target ${clock(w.level.par)})  ·  +${gems} 💎 (${w.gems} found, ${stars * GEMS_PER_STAR} for stars)`;
     if (more) {
       $('end-title').textContent = `Level ${level} cleared!`;
       $('end-text').textContent = line;
@@ -78,6 +82,7 @@ session.onEnd = (won) => {
       next = guest ? ask : () => { startLevel(); show(); };
     } else {
       const total = m.stars.reduce((a, b) => a + b, 0) + (guest ? stars : 0);
+      earnMission(total);
       $('end-title').textContent = 'Mission complete!';
       $('end-text').textContent = `${line}  ·  ${total} of ${LEVELS_PER_MISSION * 3} stars this mission`;
       $('again').textContent = 'New mission';
@@ -92,6 +97,7 @@ session.onEnd = (won) => {
 function refreshMenu() {
   const m = savedMission();
   $('resume').hidden = !m;
+  $('wallet').textContent = `💎 ${profile.gems}  ·  ★ ${profile.stars}`;
   if (m) $('resume').textContent = `Continue mission: Level ${m.index} of ${LEVELS_PER_MISSION} as the ${m.kind === 'trex' ? 'T-Rex' : 'Unicorn'}`;
 }
 
@@ -103,6 +109,64 @@ function toMenu(message = '') {
   $('menu').hidden = false;
   game?.scene.stop('play'); game?.scene.stop('ui');
 }
+
+// ---- Upgrades and records ----
+
+/** Draw the upgrade shop: one column for each animal, one row for each upgrade. */
+function renderShop() {
+  $('shop-gems').textContent = `You have 💎 ${profile.gems}. Gems come from beaten enemies and from stars.`;
+  for (const kind of ['trex', 'unicorn'] as HeroKind[]) {
+    const box = $(`tree-${kind}`);
+    box.textContent = '';
+    const title = document.createElement('h3');
+    title.textContent = kind === 'trex' ? '🦖 T-Rex' : '🦄 Unicorn';
+    box.append(title);
+    for (const key of UPGRADE_KEYS) {
+      const info = UPGRADES[kind][key], have = profile.ups[kind][key], cost = nextCost(kind, key, have);
+      const row = document.createElement('div');
+      row.className = 'up';
+      const what = document.createElement('div');
+      what.className = 'what';
+      const name = document.createElement('b');
+      name.textContent = info.name;
+      const pips = document.createElement('span');
+      pips.className = 'pips';
+      pips.textContent = ' ' + '●'.repeat(have) + '○'.repeat(info.costs.length - have);
+      what.append(name, pips, document.createElement('br'), info.does);
+      const buy = document.createElement('button');
+      buy.className = 'btn small';
+      buy.id = `buy-${kind}-${key}`;
+      buy.textContent = cost === null ? 'Full' : `💎 ${cost}`;
+      buy.disabled = cost === null || profile.gems < cost;
+      buy.addEventListener('click', () => { if (buyUpgrade(kind, key)) { unlockAudio(); sfx.egg(); renderShop(); refreshMenu(); } });
+      row.append(what, buy);
+      box.append(row);
+    }
+  }
+}
+
+function renderRecords() {
+  const body = $('records-body');
+  body.textContent = '';
+  const table = document.createElement('table');
+  const line = (label: string, value: string) => {
+    const tr = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td');
+    a.textContent = label; b.textContent = value; b.style.fontWeight = '800';
+    tr.append(a, b); table.append(tr);
+  };
+  line('Stars earned', `★ ${profile.stars}`);
+  line('Gems in the bank', `💎 ${profile.gems}`);
+  line('Levels cleared', String(profile.levelsWon));
+  line('Missions finished', String(profile.missionsWon));
+  line('Best mission', profile.bestMission ? `${profile.bestMission} of ${LEVELS_PER_MISSION * 3} stars` : 'not yet');
+  profile.bestTimes.forEach((t, i) => line(`Fastest Level ${i + 1}`, t ? clock(t) : 'not yet'));
+  body.append(table);
+}
+
+$('open-shop').addEventListener('click', () => { renderShop(); $('shop').hidden = false; });
+$('shop-close').addEventListener('click', () => { $('shop').hidden = true; });
+$('open-records').addEventListener('click', () => { renderRecords(); $('records').hidden = false; });
+$('records-close').addEventListener('click', () => { $('records').hidden = true; });
 
 // ---- Playing with a friend ----
 

@@ -271,6 +271,7 @@ export class PlayScene extends Phaser.Scene {
         if (ev.hero === session.player) { cam.shake(140, 0.008); cam.flash(120, 255, 80, 80); }
         break;
       case 'heroDown': this.burst(ev.x, ev.y - 20, 22, 0xffffff, 220, 6, 0); break;
+      case 'gem': this.say(ev.x, ev.y - 30, '+💎', '#9be7ff'); break;
       case 'heroGhost':
         this.burst(ev.x, ev.y - 20, 26, 0xcfe8ff, 200, 6, -60);
         this.ring(ev.x, ev.y, 10, 80, 0.7, 0xcfe8ff, 5);

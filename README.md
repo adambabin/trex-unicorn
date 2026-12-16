@@ -24,6 +24,7 @@ Hold your phone sideways. Pick an animal. Each level tells you its job at the to
 - If both of you are ghosts at once, the level starts again with a new layout.
 - Some rooms are ambushes: once you are both inside, the doors shut until everything in there is beaten.
 - The little map under your hearts shows the rooms you have visited. A gold arrow points to the way out once it opens.
+- **Gems and upgrades:** every beaten enemy drops a gem, and each star at the end of a level is worth 3 more. Spend them on the menu under **Upgrades**: more hearts, a quicker Stomp or longer flight, and a harder bite or jab, for each animal. Upgrades are saved on your phone and stay with you whoever you play with; in solo play the computer partner uses the ones you bought for its animal. **Records** shows your star total, missions finished and fastest times.
 - Up to three stars per level: one for finishing, one if nobody became a ghost, one for beating the target time.
 - Leave part-way and the menu offers to continue the mission from the level you were on.
 

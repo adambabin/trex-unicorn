@@ -4,6 +4,8 @@
 
 import { Link, LinkStatus, Room, cleanCode, joinRoom, openRoom, randomCode } from './net';
 import { Mission, say, session, startLevel } from './session';
+import { profile } from './profile';
+import { cleanLoadout } from './sim/upgrades';
 import { GuestSync, HostSync, Report, Snapshot } from './sim/sync';
 import { HeroKind, Input, World, noInput } from './sim/world';
 
@@ -63,6 +65,7 @@ export function hostRoom() {
         newReport = null; remoteInput = noInput();
         setStatus('Friend connected', true);
         say('Your friend has joined!', 2.5);
+        takeFriendUpgrades(msg.ups);
         sendStart();
       } else if (conn !== guestConn) return;
       else if (msg.t === 'i' && msg.n === levelN) newReport = msg.r as Report;
@@ -71,6 +74,7 @@ export function hostRoom() {
     close: (conn) => {
       if (conn !== guestConn) return;
       guestConn = '';
+      session.partnerUps = null; // from the next level the computer partner borrows the host's upgrades again
       setStatus('Friend disconnected. Computer is filling in', false);
       say('Your friend dropped out.\nThe computer is filling in.', 3);
     },
@@ -78,12 +82,27 @@ export function hostRoom() {
   });
 }
 
+/**
+ * A friend brings the upgrades they have bought for their animal. They take
+ * effect straight away, even part-way through a level.
+ */
+function takeFriendUpgrades(raw: unknown) {
+  const idx = 1 - session.player, h = session.world.heroes[idx];
+  const up = cleanLoadout(h.kind, (raw as Record<string, unknown> | undefined)?.[h.kind]);
+  session.partnerUps = up;
+  session.ups[idx] = up;
+  const extra = up.hearts - h.up.hearts;
+  h.up = up;
+  h.maxHp += extra;
+  if (h.state === 'alive') h.hp = Math.max(1, Math.min(h.maxHp, h.hp + extra));
+}
+
 /** Tell the guest which level to build. Called when a guest joins and whenever the host starts a level. */
 function sendStart() {
   if (online.role !== 'host' || !room || !guestConn) return;
   hostSync.reset();
   const m = session.mission;
-  room.send(guestConn, { t: 'start', n: levelN, seed: m.seed, index: m.index, retry: m.retry ?? 0, hostKind: m.kind, stars: m.stars });
+  room.send(guestConn, { t: 'start', n: levelN, seed: m.seed, index: m.index, retry: m.retry ?? 0, hostKind: m.kind, stars: m.stars, ups: session.ups });
 }
 
 /** The host has just built a new level. */
@@ -132,7 +151,7 @@ export function joinGame(rawCode: string) {
   levelN = -1;
   setStatus('Connecting…', false);
   link = joinRoom(online.code, {
-    open: () => link?.send({ t: 'hello' }),
+    open: () => link?.send({ t: 'hello', ups: profile.ups }),
     status: (s) => setStatus(s === 'connected' ? 'Connected' : STATUS_TEXT[s], s === 'connected'),
     message: (msg) => {
       if (msg.t === 'start') {
@@ -140,7 +159,8 @@ export function joinGame(rawCode: string) {
         const kind: HeroKind = msg.hostKind === 'trex' ? 'unicorn' : 'trex';
         const m: Mission = { seed: msg.seed as number, index: msg.index as number, kind, stars: msg.stars as number[], retry: (msg.retry as number) || 0 };
         session.mission = m;
-        startLevel();
+        const ups = (msg.ups as unknown[]) || [];
+        startLevel([cleanLoadout('trex', ups[0]), cleanLoadout('unicorn', ups[1])]);
         guestSync = new GuestSync(session.player);
         online.onLevel();
       } else if (msg.t === 's' && msg.n === levelN) {
@@ -180,6 +200,7 @@ export function leave() {
   room?.close({ t: 'bye' }); room = null;
   link?.close(); link = null;
   guestConn = '';
+  session.partnerUps = null;
   online.role = 'none'; online.code = ''; online.linked = false; online.status = '';
   online.onChange();
 }

@@ -3,6 +3,7 @@
 // phone in online play) run the game without drawing anything.
 
 import { EnemyKind, Level, MoveMode, T, TILE, roomAt, solidTile } from './level';
+import { Loadout, UPGRADE_EFFECT, noUpgrades } from './upgrades';
 
 export { T, TILE } from './level';
 export type { EnemyKind, MoveMode } from './level';
@@ -74,6 +75,7 @@ export interface Hero {
   wentOut: boolean; // became a ghost at some point this level
   haunt: number; // ghost: seconds spent so far haunting the thing beside it
   warp: number; // counts each time the rules put this animal somewhere (online play watches it)
+  up: Loadout; // the upgrades this animal's player has bought
   emote: number; emoteT: number; // which face is showing above it, and for how many more seconds
 }
 
@@ -98,10 +100,11 @@ export interface Enemy {
   hurt: number;
   vx: number; vy: number; // knockback
   summon: number;
+  bounty: number; // gems it is worth when beaten
 }
 
 export type GameEvent =
-  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine'; x: number; y: number }
+  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
   | { type: 'heroHurt' | 'heroDown' | 'heroBack' | 'heroGhost' | 'spook'; x: number; y: number; hero: number };
 
@@ -123,6 +126,8 @@ export class World {
   /** The rescue shrine: how long someone has stood on it, and whether it has been used up. */
   shrineT = 0;
   shrineUsed = false;
+  /** Gems collected so far this level. Both players get them if the level is won. */
+  gems = 0;
   /** Doorway squares each fight room has shut, so exactly those are reopened afterwards. */
   private arenaGates = new Map<number, number[]>();
   heroes: Hero[] = [];
@@ -137,7 +142,8 @@ export class World {
   private navCache = new Map<string, Int16Array>();
   private navAge = 0;
 
-  constructor(level: Level) {
+  /** `loadouts` are the upgrades of the T-Rex's player and the Unicorn's player, in that order. */
+  constructor(level: Level, loadouts: Loadout[] = []) {
     this.level = level;
     this.cols = level.w; this.rows = level.h;
     this.tiles = level.tiles.slice();
@@ -149,13 +155,17 @@ export class World {
     this.arenas = level.rooms.map(() => 'idle');
     this.seen = level.rooms.map(() => false);
     for (const s of level.spawns) this.spawn(s.kind, s.x, s.y, s.room);
-    this.heroes = [this.makeHero('trex', level.start[0].x, level.start[0].y), this.makeHero('unicorn', level.start[1].x, level.start[1].y)];
+    this.heroes = [
+      this.makeHero('trex', level.start[0].x, level.start[0].y, loadouts[0] ?? noUpgrades()),
+      this.makeHero('unicorn', level.start[1].x, level.start[1].y, loadouts[1] ?? noUpgrades()),
+    ];
   }
 
-  private makeHero(kind: HeroKind, x: number, y: number): Hero {
+  private makeHero(kind: HeroKind, x: number, y: number, up: Loadout): Hero {
     const k = TUNE[kind];
+    const hearts = k.hearts + up.hearts;
     return {
-      kind, x, y, r: k.radius, fx: 1, fy: 0, hp: k.hearts, maxHp: k.hearts, lives: TUNE.lives,
+      kind, x, y, r: k.radius, fx: 1, fy: 0, hp: hearts, maxHp: hearts, lives: TUNE.lives, up,
       state: 'alive', respawn: 0, inv: 0, hurt: 0, atkCd: 0, atkAnim: 0, pending: -1,
       spCd: 0, spAnim: 0, spPending: -1, flying: false, flyFor: 0, stamina: 1,
       safeX: x, safeY: y, moving: false, wentOut: false, haunt: 0, warp: 0, emote: 0, emoteT: 0,
@@ -168,7 +178,7 @@ export class World {
     const e: Enemy = {
       id: this.nextId++, kind, room, x, y, r: k.radius, hp, maxHp: hp,
       armoured: kind === 'beetle' || kind === 'boss', cracked: false, shell: 0, grounded: 0, spook: 0, stun: 0, awake: false,
-      state: 'idle', move: 'bite', t: 0, dx: 0, dy: 0, hitDone: false, fx: -1, hurt: 0, vx: 0, vy: 0, summon: TUNE.boss.summonEvery * 0.5,
+      state: 'idle', move: 'bite', t: 0, dx: 0, dy: 0, hitDone: false, fx: -1, hurt: 0, vx: 0, vy: 0, summon: TUNE.boss.summonEvery * 0.5, bounty: kind === 'boss' ? 10 : 1,
     };
     this.enemies.push(e);
     return e;
@@ -466,6 +476,11 @@ export class World {
 
   // ---------- Heroes ----------
 
+  /** Seconds between Stomps for this T-Rex, after its upgrades. */
+  stompCooldown(h: Hero): number { return TUNE.trex.stompCooldown - UPGRADE_EFFECT.stompCooldown * h.up.special; }
+  /** Seconds this Unicorn can stay in the air on a full bar, after its upgrades. */
+  flyTime(h: Hero): number { return TUNE.unicorn.flyTime + UPGRADE_EFFECT.flyTime * h.up.special; }
+
   private updateHero(h: Hero, idx: number, inp: Input, dt: number) {
     h.inv = Math.max(0, h.inv - dt);
     h.hurt = Math.max(0, h.hurt - dt);
@@ -573,7 +588,7 @@ export class World {
     else if (h.atkAnim > 0) speed *= 0.55;
 
     if (inp.special && h.spCd <= 0 && h.spPending < 0 && h.pending < 0) {
-      h.spCd = k.stompCooldown; h.spAnim = k.stompWindup + 0.25; h.spPending = k.stompWindup;
+      h.spCd = this.stompCooldown(h); h.spAnim = k.stompWindup + 0.25; h.spPending = k.stompWindup;
     } else if (inp.attack && h.atkCd <= 0 && h.spPending < 0) {
       if (!this.aimAssist(h, k.chompReach * 1.35, (e) => !this.isAirborne(e))) this.faceNearest(h, this.squares(T.Vine), k.chompReach + 30);
       h.atkCd = k.chompCooldown; h.atkAnim = 0.24; h.pending = k.chompWindup;
@@ -593,7 +608,7 @@ export class World {
         if (!inBite(e.x, e.y, e.r)) continue;
         if (this.isAirborne(e)) { this.events.push({ type: 'miss', x: e.x, y: e.y - 30 }); continue; }
         // The boss's shell shrugs off most of a bite until it has been cracked.
-        const dmg = e.kind === 'boss' && this.shelled(e) ? TUNE.boss.chipDamage : k.chompDamage;
+        const dmg = e.kind === 'boss' && this.shelled(e) ? TUNE.boss.chipDamage : k.chompDamage + UPGRADE_EFFECT.damage * h.up.attack;
         if (e.kind === 'boss' && this.shelled(e)) this.events.push({ type: 'clink', x: e.x, y: e.y - 40 });
         this.damage(e, dmg, h.fx, h.fy, 200);
       }
@@ -649,16 +664,17 @@ export class World {
 
   private updateUnicorn(h: Hero, inp: Input, mx: number, my: number, dt: number) {
     const k = TUNE.unicorn;
-    const wantFly = inp.special && h.stamina > 0 && (h.flying || h.stamina >= k.flyMinStart / k.flyTime);
+    const flyTime = this.flyTime(h);
+    const wantFly = inp.special && h.stamina > 0 && (h.flying || h.stamina >= k.flyMinStart / flyTime);
 
     if (wantFly) {
       if (!h.flying) { h.flying = true; h.flyFor = 0; }
       h.flyFor += dt;
-      h.stamina = Math.max(0, h.stamina - dt / k.flyTime);
+      h.stamina = Math.max(0, h.stamina - dt / flyTime);
     } else if (h.flying) {
       this.land(h);
     } else {
-      h.stamina = Math.min(1, h.stamina + (dt * k.flyRegen) / k.flyTime);
+      h.stamina = Math.min(1, h.stamina + (dt * k.flyRegen) / flyTime);
     }
 
     if (!h.flying && inp.attack && h.atkCd <= 0) {
@@ -684,7 +700,7 @@ export class World {
         if (!inLine(e.x, e.y, e.r)) continue;
         if (this.shelled(e)) { this.events.push({ type: 'clink', x: e.x, y: e.y - 20 }); continue; }
         if (e.kind === 'wasp' && e.grounded <= 0) this.ground(e);
-        this.damage(e, k.jabDamage, h.fx, h.fy, 150);
+        this.damage(e, k.jabDamage + UPGRADE_EFFECT.damage * h.up.attack, h.fx, h.fy, 150);
       }
       for (const c of this.crystals) {
         if (c.active || !inLine(c.x, c.y, TILE * 0.4)) continue;
@@ -810,6 +826,11 @@ export class World {
     e.awake = true;
     if (e.kind !== 'plant' && e.kind !== 'boss') { e.vx += nx * knock; e.vy += ny * knock; }
     this.events.push(e.hp > 0 ? { type: 'hit', x: e.x, y: e.y, kind: e.kind } : { type: 'enemyDead', x: e.x, y: e.y, kind: e.kind });
+    if (e.hp <= 0 && e.bounty > 0) {
+      this.gems += e.bounty;
+      e.bounty = 0; // two hits landing at once must not pay twice
+      this.events.push({ type: 'gem', x: e.x, y: e.y });
+    }
   }
 
   /** The hero this enemy should go for: the nearest one in its room that it can actually hurt. */
@@ -955,6 +976,7 @@ export class World {
       for (let i = wasps; i < k.summonMax; i++) {
         const w = this.spawn('wasp', e.x + (i ? 70 : -70), e.y - 60, e.room);
         w.awake = true;
+        w.bounty = 0; // or waiting for more wasps would be a way to farm gems
       }
     }
     if (e.state === 'windup') {

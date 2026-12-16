@@ -182,7 +182,7 @@ export class UIScene extends Phaser.Scene {
     this.special.label = ghost ? 'HAUNT' : isRex ? 'STOMP' : 'FLY';
     this.button(this.attack, ghost ? 0xcfe8ff : isRex ? 0xe76f51 : 0xffc93c, alive ? 1 : 0.3, me.atkCd > 0.12 ? 0.5 : 0);
     const canHaunt = ghost && w.hauntTargets(me).length > 0;
-    const spReady = ghost ? (me.haunt > 0 ? me.haunt / TUNE.ghost.hauntTime : 1) : isRex ? 1 - me.spCd / TUNE.trex.stompCooldown : me.stamina;
+    const spReady = ghost ? (me.haunt > 0 ? me.haunt / TUNE.ghost.hauntTime : 1) : isRex ? 1 - me.spCd / w.stompCooldown(me) : me.stamina;
     this.button(this.special, ghost ? 0xcfe8ff : isRex ? 0x8d99ae : 0x7ad3ff, !alive || (ghost && !canHaunt) ? 0.3 : 1, 0, spReady);
     this.button(this.ping, 0xffffff, 0.8, w.pingT > 0 ? 0.6 : 0);
     [this.attack, this.special, this.ping].forEach((b, i) => this.labels[i].setPosition(b.x, b.y).setText(b.label));
@@ -245,7 +245,7 @@ export class UIScene extends Phaser.Scene {
   private drawMap(x: number, y: number, u: number) {
     const g = this.g, w = session.world, l = w.level;
     const cw = Math.max(13, u * 0.042), ch = cw * 0.75, gap = 2;
-    this.level.setPosition(x, y).setText(`Level ${l.index}/${LEVELS_PER_MISSION}`);
+    this.level.setPosition(x, y).setText(`Level ${l.index}/${LEVELS_PER_MISSION} · 💎 ${w.gems}`);
     const y0 = y + this.level.height + 3;
     g.fillStyle(0x1b1b2f, 0.35); g.fillRoundedRect(x - 3, y0 - 3, GRID_W * (cw + gap) + 4, GRID_H * (ch + gap) + 4, 4);
     const cell = (r: { cx: number; cy: number }) => ({ x: x + r.cx * (cw + gap), y: y0 + r.cy * (ch + gap) });
