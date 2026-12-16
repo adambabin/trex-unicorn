@@ -44,6 +44,8 @@ export interface Snapshot {
   m?: string;
   /** How long someone has been standing on the rescue shrine. */
   sh: number;
+  /** Gems collected so far. */
+  g: number;
   /** Things that just happened, for effects and sound. */
   ev: GameEvent[];
   /** What the host's own animal is doing, so the guest can keep it moving between snapshots. */
@@ -93,7 +95,7 @@ export class HostSync {
       ]),
       e: [], ids: w.enemies.map((e) => e.id),
       pg: [r2(w.pingT), w.pingBy],
-      sh: r2(w.shrineT),
+      sh: r2(w.shrineT), g: w.gems,
       ev: this.pending,
       pi: [r2(hostInput.mx), r2(hostInput.my), hostInput.special ? 1 : 0],
     };
@@ -155,7 +157,7 @@ export class GuestSync {
   step(w: World, dt: number, input: Input) {
     if (w.status !== 'play') return;
     const keep = {
-      mapV: w.mapV, tiles: w.tiles.slice(), opened: w.opened.slice(), arenas: w.arenas.slice(), seen: w.seen.slice(), exitOpen: w.exitOpen, shrineT: w.shrineT, shrineUsed: w.shrineUsed,
+      mapV: w.mapV, tiles: w.tiles.slice(), opened: w.opened.slice(), arenas: w.arenas.slice(), seen: w.seen.slice(), exitOpen: w.exitOpen, shrineT: w.shrineT, shrineUsed: w.shrineUsed, gems: w.gems,
       crystals: w.crystals.map((c) => c.active), plates: w.plates.map((p) => p.down), eggs: w.eggs.map((e) => e.taken), beacons: w.beacons.map((b) => b.lit),
       enemies: w.enemies.slice(),
       enemy: w.enemies.map((e) => ({ hp: e.hp, cracked: e.cracked, awake: e.awake, grounded: e.grounded, stun: e.stun, vx: e.vx, vy: e.vy, shell: e.shell, spook: e.spook })),
@@ -168,7 +170,7 @@ export class GuestSync {
     w.step(dt, inputs);
 
     if (w.mapV !== keep.mapV) { w.tiles.set(keep.tiles); w.mapChanged(); }
-    w.opened = keep.opened; w.arenas = keep.arenas; w.seen = keep.seen; w.exitOpen = keep.exitOpen; w.shrineT = keep.shrineT; w.shrineUsed = keep.shrineUsed;
+    w.opened = keep.opened; w.arenas = keep.arenas; w.seen = keep.seen; w.exitOpen = keep.exitOpen; w.shrineT = keep.shrineT; w.shrineUsed = keep.shrineUsed; w.gems = keep.gems;
     w.crystals.forEach((c, i) => { c.active = keep.crystals[i]; });
     w.plates.forEach((p, i) => { p.down = keep.plates[i]; });
     w.eggs.forEach((e, i) => { e.taken = keep.eggs[i]; });
@@ -206,6 +208,7 @@ export class GuestSync {
     w.time = s.c;
     w.pingT = s.pg[0]; w.pingBy = s.pg[1];
     w.shrineT = s.sh;
+    w.gems = s.g;
 
     s.h.forEach((row, i) => {
       const h = w.heroes[i];

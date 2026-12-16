@@ -2,7 +2,9 @@
 // plus where the player is in the current mission (five levels in a row).
 
 import { Level, generateLevel } from './sim/level';
+import { Loadout } from './sim/upgrades';
 import { HeroKind, Input, World, noInput } from './sim/world';
+import { profile } from './profile';
 
 export const LEVELS_PER_MISSION = 5;
 const SAVE_KEY = 'trex-unicorn-mission-v1';
@@ -38,15 +40,29 @@ export const session = {
   onEnd: (_won: boolean) => {},
   /** Called each time a level is built (online play uses it to tell the friend). */
   onLevelStart: () => {},
+  /** A friend playing online brings their own upgrades for their animal. Null when the computer is the partner. */
+  partnerUps: null as Loadout | null,
+  /** The upgrades the current level was built with: [T-Rex, Unicorn]. */
+  ups: [] as Loadout[],
 };
 
 export function say(text: string, seconds = 2.6) { session.banner = { text, t: seconds }; }
 
-/** Start (or restart) the level the mission is on. */
-export function startLevel() {
+/**
+ * Start (or restart) the level the mission is on. Each animal gets its player's
+ * upgrades: yours for your animal, and for the other one your friend's if one
+ * is connected, otherwise yours again (the computer partner borrows them).
+ * A guest in online play is told `ups` by the host so both phones match.
+ */
+export function startLevel(ups?: Loadout[]) {
   const m = session.mission;
-  session.world = new World(build(m));
   session.player = m.kind === 'trex' ? 0 : 1;
+  if (!ups) {
+    ups = [{ ...profile.ups.trex }, { ...profile.ups.unicorn }];
+    if (session.partnerUps) ups[1 - session.player] = { ...session.partnerUps };
+  }
+  session.ups = ups;
+  session.world = new World(build(m), ups);
   session.input = noInput();
   say(`Level ${m.index} of ${LEVELS_PER_MISSION}\n${objectiveText(session.world)}`, 3.5);
   session.onLevelStart();
