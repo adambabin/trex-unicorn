@@ -17,7 +17,7 @@ Hold your phone sideways. Pick an animal. Each level tells you its job at the to
 | Also | chews through vine walls, heavy enough for the wide stone plate | jabs crystals to drop bridges, lights lanterns |
 | Can't | reach wasps in the air, cross water | hurt a beetle before its shell is cracked |
 
-- Left thumb moves. Right thumb uses the buttons. **COME** calls your partner to you.
+- Left thumb moves: the stick appears where you put your thumb and stays there until you lift it. Right thumb uses the buttons. **COME** calls your partner to you.
 - Keyboard: WASD or arrows to move, J or Space to attack, K or Shift for the special, L to call your partner.
 - Each animal has 3 lives per level. Lose all your hearts and you come back beside your partner after 3 seconds. Out of lives: you sit out for 10 seconds. If both are out at once, the level starts again.
 - Some rooms are ambushes: once you are both inside, the doors shut until everything in there is beaten.

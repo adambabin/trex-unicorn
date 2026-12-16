@@ -126,11 +126,9 @@ export class UIScene extends Phaser.Scene {
 
   private moved(p: Phaser.Input.Pointer) {
     if (p.id !== this.stick.pointer) return;
+    // The stick's centre stays where the thumb first landed until the thumb lifts.
+    // Dragging past the ring just means "full speed that way"; the knob stops at the ring's edge.
     this.stick.x = p.x; this.stick.y = p.y;
-    // If the thumb drags far, the stick's centre follows so it never gets stuck at the edge.
-    const max = this.stickRadius() * 1.4;
-    const dx = p.x - this.stick.ox, dy = p.y - this.stick.oy, d = Math.hypot(dx, dy);
-    if (d > max) { this.stick.ox += (dx / d) * (d - max); this.stick.oy += (dy / d) * (d - max); }
   }
 
   private up(p: Phaser.Input.Pointer) {
