@@ -49,6 +49,7 @@ export interface Level {
   eggs: { x: number; y: number }[];
   beacons: { x: number; y: number; kind: 'stomp' | 'jab' }[];
   exit: { x: number; y: number };
+  shrine: { x: number; y: number }; // where a living animal can bring its ghost partner back
   start: { x: number; y: number }[]; // [T-Rex, Unicorn]
   objective: ObjectiveType;
   budget: number;
@@ -242,9 +243,13 @@ export const ENEMY_COST: Record<EnemyKind, number> = { plant: 2, wasp: 2, beetle
 
 interface Edge { a: number; b: number; dir: 'h' | 'v'; lock: 'T' | 'U' | 'P' | null; kind: 'path' | 'branch' | 'loop' }
 
-export function generateLevel(seed: number, index: number, tier = 1): Level {
+/**
+ * `variant` gives a different layout for the same mission and level (same
+ * objective, same difficulty). It goes up each time the pair lose the level.
+ */
+export function generateLevel(seed: number, index: number, tier = 1, variant = 0): Level {
   for (let attempt = 0; attempt < 400; attempt++) {
-    const rng = makeRng((seed * 7919 + index * 104729 + attempt * 1299721) >>> 0);
+    const rng = makeRng((seed * 7919 + index * 104729 + attempt * 1299721 + variant * 15485863) >>> 0);
     const level = build(rng, seed, index, tier, attempt);
     if (level && checkLevel(level).ok) return level;
   }
@@ -465,11 +470,19 @@ function build(rng: Rng, seed: number, index: number, tier: number, attempt: num
   }
   if (objective === 'boss') spawns.push({ kind: 'boss', ...centre({ x: rooms[finale].x0 + 7, y: rooms[finale].y0 + 5 }), room: finale });
 
+  // 11. The rescue shrine, in a room about half-way along the main route (it is
+  //     placed last so that adding it changed nothing else about the level).
+  const half = Math.floor(pathLen / 2);
+  const shrineRooms = [half, half - 1, half + 1, ...others].filter((r) => r > 0 && r !== finale && r < rooms.length);
+  let shrineSpot: { x: number; y: number } | null = null;
+  for (const r of shrineRooms) if ((shrineSpot = takeFeature(r))) break;
+  const shrine = centre(shrineSpot ?? { x: e0.x0 + 7, y: e0.y0 + 5 });
+
   const spent = spawns.reduce((s, e) => s + ENEMY_COST[e.kind], 0);
   const par = Math.round(rooms.length * 22 + spent * 5 + locks.length * 8 + (objective === 'boss' ? 45 : 0));
   return {
     seed, index, tier, attempt, w, h, tiles, tag, rooms, cellRoom, locks, spawns, crystals, plates, eggs, beacons,
-    exit: centre(exitSpot), start, objective, budget: spent, par,
+    exit: centre(exitSpot), shrine, start, objective, budget: spent, par,
   };
 }
 
@@ -571,6 +584,7 @@ export function checkLevel(l: Level): CheckResult {
   for (const e of l.eggs) if (!pair.has(pair.rex, e)) return fail('an egg cannot be reached');
   for (const b of l.beacons) if (!pair.near(b.kind === 'stomp' ? pair.rex : pair.uni, b.x, b.y, 1)) return fail('a beacon cannot be reached');
   for (const p of l.plates) if (p.heavy && pair.has(pair.uni, p) === false) return fail('a plate is walled in');
+  if (!pair.has(pair.rex, l.shrine)) return fail('the shrine cannot be reached');
 
   // Neither animal may be able to get to the exit without the other.
   const rexOnly = explore(l, { trex: true, unicorn: false });

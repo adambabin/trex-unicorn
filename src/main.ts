@@ -5,7 +5,7 @@ import * as Phaser from 'phaser';
 import { cleanCode } from './net';
 import { guestAskNext, hostLevelStarted, hostRoom, inviteLink, joinGame, leave, online } from './online';
 import { PlayScene } from './play';
-import { LEVELS_PER_MISSION, levelWon, newMission, resumeMission, saveMission, savedMission, session, starsFor, startLevel } from './session';
+import { LEVELS_PER_MISSION, levelLost, levelWon, newMission, resumeMission, saveMission, savedMission, session, starsFor, startLevel } from './session';
 import { sfx, unlockAudio } from './sfx';
 import type { HeroKind } from './sim/world';
 import { UIScene } from './ui';
@@ -62,8 +62,9 @@ session.onEnd = (won) => {
   // A guest's button only asks; the host's phone is the one that moves the game on.
   const ask = () => { guestAskNext(); $('end-text').textContent = 'Asking the host…'; };
   if (!won) {
-    $('end-title').textContent = 'Both down!';
-    $('end-text').textContent = 'Stick together and try this level again.';
+    if (!guest) levelLost();
+    $('end-title').textContent = 'Both ghosts!';
+    $('end-text').textContent = 'The jungle rearranges itself. Try this level again with a new layout.';
     $('again').textContent = 'Try again';
     next = guest ? ask : () => { startLevel(); show(); };
   } else {

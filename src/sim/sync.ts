@@ -19,7 +19,7 @@ import { Enemy, GameEvent, Hero, Input, World, noInput } from './world';
 const KINDS: EnemyKind[] = ['beetle', 'plant', 'wasp', 'boss'];
 const STATES: Enemy['state'][] = ['idle', 'chase', 'windup', 'strike', 'recover'];
 const MOVES: Enemy['move'][] = ['bite', 'slam', 'charge'];
-const HERO_STATES: Hero['state'][] = ['alive', 'dead', 'out'];
+const HERO_STATES: Hero['state'][] = ['alive', 'dead', 'ghost'];
 const ARENAS = ['idle', 'locked', 'done'] as const;
 
 const r0 = (v: number) => Math.round(v);
@@ -42,6 +42,8 @@ export interface Snapshot {
   o?: string;
   /** The whole map. Only sent when a square changed. */
   m?: string;
+  /** How long someone has been standing on the rescue shrine. */
+  sh: number;
   /** Things that just happened, for effects and sound. */
   ev: GameEvent[];
   /** What the host's own animal is doing, so the guest can keep it moving between snapshots. */
@@ -68,12 +70,13 @@ export class HostSync {
   private sentEnemy = new Map<number, string>();
   private pending: GameEvent[] = [];
   private rejected = 0;
+  private lastWarp = [0, 0];
 
   /** Call after every step of the host's world, before its events are cleared. */
   afterStep(w: World) {
     for (const ev of w.events) this.pending.push(ev);
     w.heroes.forEach((h, i) => {
-      if (h.state !== this.lastState[i]) { this.lastState[i] = h.state; this.epoch[i]++; }
+      if (h.state !== this.lastState[i] || h.warp !== this.lastWarp[i]) { this.lastState[i] = h.state; this.lastWarp[i] = h.warp; this.epoch[i]++; }
     });
   }
 
@@ -86,10 +89,11 @@ export class HostSync {
       h: w.heroes.map((h, i) => [
         r0(h.x), r0(h.y), r2(h.fx), r2(h.fy), h.hp, h.lives, HERO_STATES.indexOf(h.state), r2(h.respawn), r2(h.inv),
         h.flying ? 1 : 0, r2(h.stamina), h.moving ? 1 : 0, r2(h.atkAnim), r2(h.spAnim), r2(h.spPending), r2(h.spCd),
-        h.emote, r2(h.emoteT), h.wentOut ? 1 : 0, this.epoch[i],
+        h.emote, r2(h.emoteT), h.wentOut ? 1 : 0, this.epoch[i], r2(h.haunt), r2(h.atkCd),
       ]),
       e: [], ids: w.enemies.map((e) => e.id),
       pg: [r2(w.pingT), w.pingBy],
+      sh: r2(w.shrineT),
       ev: this.pending,
       pi: [r2(hostInput.mx), r2(hostInput.my), hostInput.special ? 1 : 0],
     };
@@ -97,7 +101,7 @@ export class HostSync {
     for (const e of w.enemies) {
       const row = [
         e.id, KINDS.indexOf(e.kind), e.room, r0(e.x), r0(e.y), e.hp, STATES.indexOf(e.state), MOVES.indexOf(e.move), r2(e.t),
-        r2(e.dx), r2(e.dy), e.fx, e.cracked ? 1 : 0, r2(e.grounded), r2(e.stun), r2(e.shell), e.awake ? 1 : 0, r0(e.vx), r0(e.vy),
+        r2(e.dx), r2(e.dy), e.fx, e.cracked ? 1 : 0, r2(e.grounded), r2(e.stun), r2(e.shell), e.awake ? 1 : 0, r0(e.vx), r0(e.vy), r2(e.spook),
       ];
       // A sleeping enemy that has not changed does not need sending again.
       const key = row.join(',');
@@ -107,7 +111,7 @@ export class HostSync {
     }
     const objects = [
       bits(w.opened), bits(w.crystals.map((c) => c.active)), bits(w.plates.map((p) => p.down)), bits(w.eggs.map((e) => e.taken)),
-      bits(w.beacons.map((b) => b.lit)), w.arenas.map((a) => ARENAS.indexOf(a)).join(''), bits(w.seen), w.exitOpen ? '1' : '0',
+      bits(w.beacons.map((b) => b.lit)), w.arenas.map((a) => ARENAS.indexOf(a)).join(''), bits(w.seen), w.exitOpen ? '1' : '0', w.shrineUsed ? '1' : '0',
     ].join('|');
     if (objects !== this.sentObjects) { this.sentObjects = objects; snap.o = objects; }
     if (w.mapV !== this.sentMap) { this.sentMap = w.mapV; snap.m = Array.from(w.tiles).join(''); }
@@ -118,11 +122,11 @@ export class HostSync {
   applyReport(w: World, idx: number, rep: Report): Input {
     const h = w.heroes[idx];
     const [mx, my, attack, special, ping, emote] = rep.i;
-    if (h.state === 'alive' && rep.ep === this.epoch[idx]) {
+    if (h.state !== 'dead' && rep.ep === this.epoch[idx]) {
       const [x, y, fx, fy] = rep.p;
       // Believe the guest about where it is, unless that spot is inside something solid on the host's map
       // (a gate that has just shut, say). If that keeps happening, the host's position wins instead.
-      if (w.canFit(x, y, h.r, h.flying || !!special ? 'fly' : 'ground')) {
+      if (w.canFit(x, y, h.r, h.state === 'ghost' || h.flying || !!special ? 'fly' : 'ground')) {
         h.x = x; h.y = y; h.fx = fx; h.fy = fy;
         h.stamina = rep.s;
         this.rejected = 0;
@@ -151,10 +155,10 @@ export class GuestSync {
   step(w: World, dt: number, input: Input) {
     if (w.status !== 'play') return;
     const keep = {
-      mapV: w.mapV, tiles: w.tiles.slice(), opened: w.opened.slice(), arenas: w.arenas.slice(), seen: w.seen.slice(), exitOpen: w.exitOpen,
+      mapV: w.mapV, tiles: w.tiles.slice(), opened: w.opened.slice(), arenas: w.arenas.slice(), seen: w.seen.slice(), exitOpen: w.exitOpen, shrineT: w.shrineT, shrineUsed: w.shrineUsed,
       crystals: w.crystals.map((c) => c.active), plates: w.plates.map((p) => p.down), eggs: w.eggs.map((e) => e.taken), beacons: w.beacons.map((b) => b.lit),
       enemies: w.enemies.slice(),
-      enemy: w.enemies.map((e) => ({ hp: e.hp, cracked: e.cracked, awake: e.awake, grounded: e.grounded, stun: e.stun, vx: e.vx, vy: e.vy, shell: e.shell })),
+      enemy: w.enemies.map((e) => ({ hp: e.hp, cracked: e.cracked, awake: e.awake, grounded: e.grounded, stun: e.stun, vx: e.vx, vy: e.vy, shell: e.shell, spook: e.spook })),
       heroes: w.heroes.map((h) => ({ hp: h.hp, lives: h.lives, state: h.state, respawn: h.respawn, wentOut: h.wentOut, x: h.x, y: h.y, flying: h.flying })),
     };
 
@@ -164,7 +168,7 @@ export class GuestSync {
     w.step(dt, inputs);
 
     if (w.mapV !== keep.mapV) { w.tiles.set(keep.tiles); w.mapChanged(); }
-    w.opened = keep.opened; w.arenas = keep.arenas; w.seen = keep.seen; w.exitOpen = keep.exitOpen;
+    w.opened = keep.opened; w.arenas = keep.arenas; w.seen = keep.seen; w.exitOpen = keep.exitOpen; w.shrineT = keep.shrineT; w.shrineUsed = keep.shrineUsed;
     w.crystals.forEach((c, i) => { c.active = keep.crystals[i]; });
     w.plates.forEach((p, i) => { p.down = keep.plates[i]; });
     w.eggs.forEach((e, i) => { e.taken = keep.eggs[i]; });
@@ -178,6 +182,7 @@ export class GuestSync {
       if (e.grounded > k.grounded) e.grounded = k.grounded;
       if (e.stun > k.stun) e.stun = k.stun;
       if (e.shell > k.shell) e.shell = k.shell;
+      if (e.spook > k.spook) e.spook = k.spook;
       if (Math.abs(e.vx) > Math.abs(k.vx) || Math.abs(e.vy) > Math.abs(k.vy)) { e.vx = k.vx; e.vy = k.vy; }
     });
     w.heroes.forEach((h, i) => {
@@ -187,18 +192,24 @@ export class GuestSync {
       if (h.state !== 'alive') h.respawn = k.respawn;
     });
     // Keep only the sights and sounds of the guest's own button presses; the rest arrive from the host.
-    const mine = this.own === 0 ? ['chomp', 'stomp'] : ['jab', 'dive'];
-    w.events = w.events.filter((ev) => mine.includes(ev.type));
+    w.events = w.events.filter((ev) => this.isMine(ev));
+  }
+
+  /** Is this the sight or sound of one of the guest's own button presses? */
+  private isMine(ev: GameEvent): boolean {
+    if (ev.type === 'spook') return ev.hero === this.own;
+    return (this.own === 0 ? ['chomp', 'stomp'] : ['jab', 'dive']).includes(ev.type);
   }
 
   /** Take in a snapshot from the host. */
   apply(w: World, s: Snapshot) {
     w.time = s.c;
     w.pingT = s.pg[0]; w.pingBy = s.pg[1];
+    w.shrineT = s.sh;
 
     s.h.forEach((row, i) => {
       const h = w.heroes[i];
-      const [x, y, fx, fy, hp, lives, state, respawn, inv, flying, stamina, moving, atkAnim, spAnim, spPending, spCd, emote, emoteT, wentOut, epoch] = row;
+      const [x, y, fx, fy, hp, lives, state, respawn, inv, flying, stamina, moving, atkAnim, spAnim, spPending, spCd, emote, emoteT, wentOut, epoch, haunt, atkCd] = row;
       if (hp < h.hp) h.hurt = 0.3;
       h.hp = hp; h.lives = lives; h.respawn = respawn; h.wentOut = !!wentOut;
       const st = HERO_STATES[state];
@@ -207,7 +218,7 @@ export class GuestSync {
         if (epoch !== this.epoch || st !== h.state) {
           this.epoch = epoch;
           h.x = x; h.y = y; h.safeX = x; h.safeY = y; h.flying = !!flying; h.stamina = stamina; h.inv = inv;
-          h.pending = -1; h.spPending = -1;
+          h.pending = -1; h.spPending = -1; h.haunt = 0; h.atkCd = atkCd;
         }
         h.state = st;
         return;
@@ -216,7 +227,7 @@ export class GuestSync {
       const far = Math.hypot(x - h.x, y - h.y) > 90 || st !== h.state;
       h.x = far ? x : h.x + (x - h.x) * 0.5; h.y = far ? y : h.y + (y - h.y) * 0.5;
       h.fx = fx; h.fy = fy; h.state = st; h.inv = inv; h.flying = !!flying; h.stamina = stamina; h.moving = !!moving;
-      h.atkAnim = atkAnim; h.spAnim = spAnim; h.spPending = spPending; h.spCd = spCd; h.emote = emote; h.emoteT = emoteT;
+      h.atkAnim = atkAnim; h.spAnim = spAnim; h.spPending = spPending; h.spCd = spCd; h.emote = emote; h.emoteT = emoteT; h.haunt = haunt;
     });
     this.partnerInput = { mx: s.pi[0], my: s.pi[1], attack: false, special: !!s.pi[2], ping: false };
 
@@ -224,19 +235,19 @@ export class GuestSync {
     w.enemies = w.enemies.filter((e) => alive.has(e.id));
     const byId = new Map(w.enemies.map((e) => [e.id, e]));
     for (const row of s.e) {
-      const [id, kind, room, x, y, hp, state, move, t, dx, dy, fx, cracked, grounded, stun, shell, awake, vx, vy] = row;
+      const [id, kind, room, x, y, hp, state, move, t, dx, dy, fx, cracked, grounded, stun, shell, awake, vx, vy, spook] = row;
       let e = byId.get(id);
       if (!e) { e = w.spawn(KINDS[kind], x, y, room); e.id = id; } // one the boss called in
       const far = Math.hypot(x - e.x, y - e.y) > 70;
       e.x = far ? x : e.x + (x - e.x) * 0.5; e.y = far ? y : e.y + (y - e.y) * 0.5;
       if (hp < e.hp) e.hurt = 0.18;
       e.hp = hp; e.state = STATES[state]; e.move = MOVES[move]; e.t = t; e.dx = dx; e.dy = dy; e.fx = fx;
-      e.cracked = !!cracked; e.grounded = grounded; e.stun = stun; e.shell = shell; e.awake = !!awake; e.vx = vx; e.vy = vy;
+      e.cracked = !!cracked; e.grounded = grounded; e.stun = stun; e.shell = shell; e.awake = !!awake; e.vx = vx; e.vy = vy; e.spook = spook;
     }
 
     if (s.m) { for (let i = 0; i < w.tiles.length; i++) w.tiles[i] = s.m.charCodeAt(i) - 48; w.mapChanged(); }
     if (s.o) {
-      const [opened, crystals, plates, eggs, beacons, arenas, seen, exit] = s.o.split('|');
+      const [opened, crystals, plates, eggs, beacons, arenas, seen, exit, shrineUsed] = s.o.split('|');
       w.opened = [...opened].map((c) => c === '1');
       w.crystals.forEach((c, i) => { c.active = crystals[i] === '1'; });
       w.plates.forEach((p, i) => { p.down = plates[i] === '1'; });
@@ -245,11 +256,11 @@ export class GuestSync {
       w.arenas = [...arenas].map((c) => ARENAS[Number(c)]);
       w.seen = [...seen].map((c) => c === '1');
       w.exitOpen = exit === '1';
+      w.shrineUsed = shrineUsed === '1';
     }
 
     // The host also reports the guest's own button presses; those were already shown the moment they were pressed.
-    const mine = this.own === 0 ? ['chomp', 'stomp'] : ['jab', 'dive'];
-    for (const ev of s.ev) if (!mine.includes(ev.type)) this.incoming.push(ev);
+    for (const ev of s.ev) if (!this.isMine(ev)) this.incoming.push(ev);
     w.status = s.st === 0 ? 'play' : s.st === 1 ? 'won' : 'lost';
   }
 

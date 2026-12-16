@@ -357,6 +357,30 @@ export function drawBeacon(g: G, x: number, y: number, kind: 'stomp' | 'jab', li
   }
 }
 
+/**
+ * The rescue shrine: a stone with a heart carved in it. It glows while a ghost
+ * is waiting to be brought back, and `fill` (0..1) is how far the rescue has got.
+ */
+export function drawShrine(g: G, x: number, y: number, used: boolean, wanted: boolean, fill: number, time: number) {
+  const pulse = 0.5 + Math.sin(time * 4) * 0.5;
+  const glow = wanted && !used;
+  g.fillStyle(glow ? 0xcfe8ff : 0x3a3d4a, glow ? 0.25 + pulse * 0.2 : 0.3); g.fillEllipse(x, y + 6, 96, 60);
+  g.lineStyle(4, glow ? 0xffffff : 0x6b6f7d, glow ? 0.6 + pulse * 0.4 : 0.7); g.strokeEllipse(x, y + 6, 88, 54);
+  if (fill > 0) {
+    g.lineStyle(8, 0xfff07a, 1);
+    g.beginPath(); g.arc(x, y + 6, 50, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, fill)); g.strokePath();
+  }
+  // The stone.
+  g.fillStyle(0x1b1b2f, 0.3); g.fillEllipse(x, y + 12, 46, 16);
+  g.fillStyle(used ? 0x6b6f7d : 0xb9c0d4, 1); g.fillRoundedRect(x - 17, y - 34, 34, 46, { tl: 15, tr: 15, bl: 4, br: 4 });
+  g.fillStyle(0xffffff, 0.35); g.fillRoundedRect(x - 13, y - 30, 8, 30, 4);
+  // The heart.
+  const c = used ? 0x4a4d5a : 0xff4d6d, hy = y - 14, r = 7;
+  g.fillStyle(c, 1);
+  g.fillCircle(x - r * 0.5, hy - r * 0.25, r * 0.6); g.fillCircle(x + r * 0.5, hy - r * 0.25, r * 0.6);
+  g.fillTriangle(x - r, hy + r * 0.05, x + r, hy + r * 0.05, x, hy + r);
+}
+
 /** The way out. Dark until the level's job is done, then it glows. */
 export function drawExit(g: G, x: number, y: number, open: boolean, time: number) {
   const pulse = 0.5 + Math.sin(time * 3) * 0.5;

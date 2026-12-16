@@ -83,7 +83,7 @@ function sendStart() {
   if (online.role !== 'host' || !room || !guestConn) return;
   hostSync.reset();
   const m = session.mission;
-  room.send(guestConn, { t: 'start', n: levelN, seed: m.seed, index: m.index, hostKind: m.kind, stars: m.stars });
+  room.send(guestConn, { t: 'start', n: levelN, seed: m.seed, index: m.index, retry: m.retry ?? 0, hostKind: m.kind, stars: m.stars });
 }
 
 /** The host has just built a new level. */
@@ -138,7 +138,7 @@ export function joinGame(rawCode: string) {
       if (msg.t === 'start') {
         levelN = msg.n as number;
         const kind: HeroKind = msg.hostKind === 'trex' ? 'unicorn' : 'trex';
-        const m: Mission = { seed: msg.seed as number, index: msg.index as number, kind, stars: msg.stars as number[] };
+        const m: Mission = { seed: msg.seed as number, index: msg.index as number, kind, stars: msg.stars as number[], retry: (msg.retry as number) || 0 };
         session.mission = m;
         startLevel();
         guestSync = new GuestSync(session.player);

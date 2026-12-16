@@ -15,9 +15,11 @@ export interface Mission {
   kind: HeroKind;
   /** Stars earned on each finished level. */
   stars: number[];
+  /** How many times the current level has been lost. Each loss gives a fresh layout. */
+  retry?: number;
 }
 
-function build(m: Mission): Level { return generateLevel(m.seed, m.index); }
+function build(m: Mission): Level { return generateLevel(m.seed, m.index, 1, m.retry ?? 0); }
 
 const firstMission: Mission = { seed: 1, index: 1, kind: 'trex', stars: [] };
 
@@ -67,7 +69,13 @@ export function objectiveText(w: World): string {
   }
 }
 
-/** Stars for a finished level: one for finishing, one if nobody ran out of lives, one for beating the target time. */
+/** Both animals became ghosts: the level starts again with a new layout of the same difficulty. */
+export function levelLost() {
+  session.mission.retry = (session.mission.retry ?? 0) + 1;
+  saveMission();
+}
+
+/** Stars for a finished level: one for finishing, one if nobody became a ghost, one for beating the target time. */
 export function starsFor(w: World): number {
   return 1 + (w.heroes.some((h) => h.wentOut) ? 0 : 1) + (w.time <= w.level.par ? 1 : 0);
 }
@@ -78,6 +86,7 @@ export function levelWon(stars: number): boolean {
   m.stars[m.index - 1] = stars;
   if (m.index >= LEVELS_PER_MISSION) { clearSave(); return false; }
   m.index++;
+  m.retry = 0;
   saveMission();
   return true;
 }

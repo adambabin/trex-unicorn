@@ -2,7 +2,7 @@
 // creatures and the effects.
 
 import * as Phaser from 'phaser';
-import { COLORS, drawBeacon, drawBeetle, drawBoss, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawPlant, drawPlate, drawTrex, drawUnicorn, drawVine, drawWasp } from './draw';
+import { COLORS, drawBeacon, drawBeetle, drawBoss, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawPlant, drawPlate, drawShrine, drawTrex, drawUnicorn, drawVine, drawWasp } from './draw';
 import { guestFrame, hostAfterFrame, hostRemoteInput, online } from './online';
 import { say as banner, session } from './session';
 import { sfx } from './sfx';
@@ -159,7 +159,7 @@ export class PlayScene extends Phaser.Scene {
   private followCamera() {
     const w = session.world, cam = this.cameras.main;
     const me = w.heroes[session.player], mate = w.heroes[1 - session.player];
-    const focus = me.state === 'alive' ? me : mate;
+    const focus = me.state !== 'dead' ? me : mate;
     // Look a little ahead of where the player is facing.
     const tx = focus.x + focus.fx * 50, ty = focus.y + focus.fy * 30;
     this.camX += (tx - this.camX) * 0.08;
@@ -271,6 +271,18 @@ export class PlayScene extends Phaser.Scene {
         if (ev.hero === session.player) { cam.shake(140, 0.008); cam.flash(120, 255, 80, 80); }
         break;
       case 'heroDown': this.burst(ev.x, ev.y - 20, 22, 0xffffff, 220, 6, 0); break;
+      case 'heroGhost':
+        this.burst(ev.x, ev.y - 20, 26, 0xcfe8ff, 200, 6, -60);
+        this.ring(ev.x, ev.y, 10, 80, 0.7, 0xcfe8ff, 5);
+        if (ev.hero === session.player) banner('You are a ghost!', 2.5);
+        else banner(w.shrineUsed ? 'Your partner is a ghost!\nIt can still spook enemies for you.' : 'Your partner is a ghost!\nStand on the shrine to bring them back.', 4);
+        break;
+      case 'spook': this.ring(ev.x, ev.y, 14, TUNE.ghost.spookRadius, 0.35, 0xcfe8ff, 6); this.say(ev.x, ev.y - 70, 'Boo!', '#cfe8ff'); break;
+      case 'shrine':
+        banner('Back from the beyond!', 2.2);
+        this.ring(ev.x, ev.y, 10, 130, 0.7, 0xfff07a, 8);
+        this.burst(ev.x, ev.y - 20, 26, 0xfff07a, 240, 6);
+        break;
       case 'heroBack': this.ring(ev.x, ev.y, 60, 10, 0.4, 0xfff07a, 5); break;
       case 'ping': this.ring(ev.x, ev.y, 10, 90, 0.6, 0x7ad3ff, 5); this.ring(ev.x, ev.y, 10, 60, 0.8, 0x7ad3ff, 3); break;
       default: break;
@@ -307,6 +319,7 @@ export class PlayScene extends Phaser.Scene {
     wg.lineStyle(2, 0xffffff, 0.35);
     // Flat things first, so standing things are drawn over them.
     for (const p of w.plates) if (inView(p)) drawPlate(og, p.x, p.y, p.heavy, p.down, time);
+    if (inView(w.level.shrine)) drawShrine(og, w.level.shrine.x, w.level.shrine.y, w.shrineUsed, w.heroes.some((h) => h.state === 'ghost'), w.shrineT / TUNE.shrineTime, time);
     if (inView(w.level.exit)) drawExit(og, w.level.exit.x, w.level.exit.y, w.exitOpen, time);
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
@@ -361,22 +374,41 @@ export class PlayScene extends Phaser.Scene {
     }
     // A ring under the animal you control, and the stomp reach while winding up.
     const me = w.heroes[session.player];
-    if (me.state === 'alive') { gf.lineStyle(3, 0xfff07a, 0.9); gf.strokeEllipse(me.x, me.y + 4, me.r * 2.6, me.r * 1.1); }
+    if (me.state !== 'dead') { gf.lineStyle(3, 0xfff07a, me.state === 'ghost' ? 0.5 : 0.9); gf.strokeEllipse(me.x, me.y + 4, me.r * 2.6, me.r * 1.1); }
+    // Spooked enemies get a shivering pale ring; a haunting ghost shows how far along it is.
+    for (const e of w.enemies) {
+      if (e.spook <= 0 || !inView(e)) continue;
+      gf.lineStyle(4, 0xcfe8ff, Math.min(1, e.spook) * 0.9);
+      gf.strokeCircle(e.x + Math.sin(time * 40 + e.id) * 2, e.y, e.r + 10);
+    }
+    for (const h of w.heroes) {
+      if (h.state !== 'ghost' || h.haunt <= 0) continue;
+      gf.lineStyle(7, 0xcfe8ff, 0.95);
+      gf.beginPath(); gf.arc(h.x, h.y, h.r + 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, h.haunt / TUNE.ghost.hauntTime)); gf.strokePath();
+    }
     const rex = w.heroes[0];
     if (rex.spPending >= 0) { gf.fillStyle(0xffffff, 0.15); gf.fillCircle(rex.x, rex.y, TUNE.trex.stompRadius); }
 
     // Heroes.
     w.heroes.forEach((h, i) => {
       const g = this.heroG[i];
-      g.setVisible(h.state === 'alive');
+      g.setVisible(h.state !== 'dead');
       // The little face it is showing, in a bubble above its head.
-      const em = this.emoteT[i], on = h.state === 'alive' && h.emoteT > 0 && h.emote > 0;
+      const em = this.emoteT[i], on = h.state !== 'dead' && h.emoteT > 0 && h.emote > 0;
       em.setVisible(on);
       if (on) em.setText(EMOTES[h.emote - 1] ?? '').setPosition(h.x, h.y - 86 - (h.flying ? 30 : 0) - Math.sin(Math.min(1, (2.5 - h.emoteT) * 4) * Math.PI) * 10).setAlpha(Math.min(1, h.emoteT * 3));
-      if (h.state !== 'alive') return;
+      if (h.state === 'dead') return;
       if (h.kind === 'trex') drawTrex(g, h, time); else drawUnicorn(g, h, time);
-      g.setPosition(h.x, h.y);
       if (Math.abs(h.fx) > 0.2) g.setScale(h.fx < 0 ? -1 : 1, 1);
+      if (h.state === 'ghost') {
+        // A ghost is the same animal, see-through, bobbing in the air with a halo.
+        g.lineStyle(4, 0xfff7c2, 1); g.strokeEllipse(0, h.kind === 'trex' ? -78 : -74, 30, 10);
+        g.setPosition(h.x, h.y - 12 + Math.sin(time * 3 + i) * 5);
+        g.setAlpha(0.45 + Math.sin(time * 5) * 0.08);
+        g.setDepth(h.y + 60);
+        return;
+      }
+      g.setPosition(h.x, h.y);
       g.setAlpha(h.inv > 0 && Math.floor(time * 14) % 2 ? 0.45 : 1);
       g.setDepth(h.y + (h.flying ? 60 : 0));
     });

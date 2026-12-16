@@ -175,10 +175,15 @@ export class UIScene extends Phaser.Scene {
 
     // Buttons.
     const isRex = session.player === 0;
-    const alive = me.state === 'alive';
-    this.button(this.attack, isRex ? 0xe76f51 : 0xffc93c, alive ? 1 : 0.3, me.atkCd > 0.12 ? 0.5 : 0);
-    const spReady = isRex ? 1 - me.spCd / TUNE.trex.stompCooldown : me.stamina;
-    this.button(this.special, isRex ? 0x8d99ae : 0x7ad3ff, alive ? 1 : 0.3, 0, spReady);
+    const alive = me.state !== 'dead';
+    const ghost = me.state === 'ghost';
+    // A ghost's two buttons do different things, so they are renamed and turn pale.
+    this.attack.label = ghost ? 'SPOOK' : isRex ? 'CHOMP' : 'JAB';
+    this.special.label = ghost ? 'HAUNT' : isRex ? 'STOMP' : 'FLY';
+    this.button(this.attack, ghost ? 0xcfe8ff : isRex ? 0xe76f51 : 0xffc93c, alive ? 1 : 0.3, me.atkCd > 0.12 ? 0.5 : 0);
+    const canHaunt = ghost && w.hauntTargets(me).length > 0;
+    const spReady = ghost ? (me.haunt > 0 ? me.haunt / TUNE.ghost.hauntTime : 1) : isRex ? 1 - me.spCd / TUNE.trex.stompCooldown : me.stamina;
+    this.button(this.special, ghost ? 0xcfe8ff : isRex ? 0x8d99ae : 0x7ad3ff, !alive || (ghost && !canHaunt) ? 0.3 : 1, 0, spReady);
     this.button(this.ping, 0xffffff, 0.8, w.pingT > 0 ? 0.6 : 0);
     [this.attack, this.special, this.ping].forEach((b, i) => this.labels[i].setPosition(b.x, b.y).setText(b.label));
     this.button(this.emote, 0xffffff, 0.8, 0);
@@ -205,7 +210,9 @@ export class UIScene extends Phaser.Scene {
     }
 
     // Arrows at the edge of the screen: to a partner who is out of view, and to the way out once it opens.
-    if (mate.state === 'alive') this.arrow(mate.x, mate.y, session.player === 0 ? 0xffb3d1 : 0x56b860);
+    if (mate.state !== 'dead') this.arrow(mate.x, mate.y, session.player === 0 ? 0xffb3d1 : 0x56b860);
+    // While one of you is a ghost and the shrine is unused, a pale arrow points to it.
+    if (!w.shrineUsed && w.heroes.some((h) => h.state === 'ghost')) this.arrow(w.level.shrine.x, w.level.shrine.y, 0xcfe8ff);
     if (w.exitOpen) this.arrow(w.level.exit.x, w.level.exit.y, 0xffd23f);
 
     this.drawMap(left, top + u * 0.2, u);
@@ -253,8 +260,15 @@ export class UIScene extends Phaser.Scene {
       if (w.arenas[r.id] === 'locked') g.fillStyle(0xff6b6b, 1);
       g.fillRoundedRect(c.x, c.y, cw, ch, 2);
     }
+    // The rescue shrine, once its room has been seen: a small pale cross.
+    const sr = w.roomOf(l.shrine);
+    if (!w.shrineUsed && sr >= 0 && w.seen[sr]) {
+      const sx = x + (l.shrine.x / (w.cols * TILE)) * GRID_W * (cw + gap), sy = y0 + (l.shrine.y / (w.rows * TILE)) * GRID_H * (ch + gap);
+      g.fillStyle(0x1b1b2f, 1); g.fillRect(sx - 2.5, sy - 5, 5, 10); g.fillRect(sx - 5, sy - 2.5, 10, 5);
+      g.fillStyle(0xcfe8ff, 1); g.fillRect(sx - 1.2, sy - 4, 2.4, 8); g.fillRect(sx - 4, sy - 1.2, 8, 2.4);
+    }
     w.heroes.forEach((h, i) => {
-      if (h.state !== 'alive') return;
+      if (h.state === 'dead') return;
       const px = x + (h.x / (w.cols * TILE)) * GRID_W * (cw + gap), py = y0 + (h.y / (w.rows * TILE)) * GRID_H * (ch + gap);
       g.fillStyle(0x1b1b2f, 1); g.fillCircle(px, py, i === session.player ? 4.5 : 3.5);
       g.fillStyle(i === 0 ? 0x56b860 : 0xff8fc8, 1); g.fillCircle(px, py, i === session.player ? 3 : 2.2);
@@ -264,13 +278,23 @@ export class UIScene extends Phaser.Scene {
   private hintText(): string {
     const w = session.world, isRex = session.player === 0;
     const me = w.heroes[session.player];
-    if (me.state === 'out') return `Out of lives. Back in ${Math.ceil(me.respawn)}. Your partner fights on!`;
+    const mate = w.heroes[1 - session.player];
+    if (me.state === 'ghost') {
+      if (w.hauntTargets(me).length) return 'Hold HAUNT and stay still to do your job here, ghost-style.';
+      return w.shrineUsed ? 'You are a ghost: SPOOK enemies so your partner can hurt them.' : 'You are a ghost: SPOOK enemies. Your partner can bring you back at the shrine (pale arrow).';
+    }
+    if (mate.state === 'ghost') {
+      const s = w.level.shrine;
+      if (!w.shrineUsed && Math.hypot(me.x - s.x, me.y - s.y) < 300) return 'Stand on the shrine for a few seconds to bring your partner back.';
+      if (!w.shrineUsed) return 'Your partner is a ghost. Follow the pale arrow to the shrine to bring them back.';
+      return 'Your partner is a ghost. It can spook enemies for you and haunt obstacles. Stay alive!';
+    }
     const room = w.roomOf(me);
     if (room >= 0 && w.arenas[room] === 'locked') {
       const n = w.enemies.filter((e) => e.room === room).length;
       const here = w.enemies.filter((e) => e.room === room);
       if (isRex && here.length && here.every((e) => w.isAirborne(e))) return `Wasps fly too high to bite. Your partner must knock them down. ${n} left`;
-      if (!isRex && here.length && here.every((e) => e.armoured && !e.cracked)) return `Your horn bounces off shells until the T-Rex stomps them. ${n} left`;
+      if (!isRex && here.length && here.every((e) => w.shelled(e))) return `Your horn bounces off shells until the T-Rex stomps them. ${n} left`;
       return `Ambush! Beat everything here to open the doors: ${n} left`;
     }
     if (w.exitOpen) return 'The way out is open! Both of you stand on the glowing pad.';
@@ -314,7 +338,7 @@ export class UIScene extends Phaser.Scene {
       g.fillCircle(x + dir * (s * 0.3 + i * s * 0.65), ly, s * 0.2);
     }
     back.setFontSize(Math.round(Math.max(11, u * 0.032))).setOrigin(right ? 1 : 0, 0).setPosition(x + dir * (TUNE.lives * s * 0.65 + s * 0.3), ly - s * 0.35);
-    back.setText(h.state === 'dead' ? `back in ${Math.ceil(h.respawn)}` : h.state === 'out' ? 'out of lives' : '');
+    back.setText(h.state === 'dead' ? `back in ${Math.ceil(h.respawn)}` : h.state === 'ghost' ? 'ghost' : '');
   }
 
   private heart(x: number, y: number, r: number, color: number, alpha: number) {

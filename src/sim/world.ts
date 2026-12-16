@@ -35,9 +35,13 @@ export const TUNE = {
   },
   lives: 3,
   respawnTime: 3,
-  // Until the ghost helper exists (step 4 of the plan), an animal with no lives
-  // left sits out for this long and then comes back with a little health.
-  outTime: 10, outHearts: 2,
+  // An animal with no lives left becomes a ghost. It cannot fight or be hurt,
+  // but it floats over water, weighs down plates, "spooks" enemies (they lose
+  // their shell or their height and take extra damage for a while) and can
+  // slowly "haunt" the things its animal normally deals with.
+  ghost: { speed: 190, spookRadius: 115, spookTime: 5, spookCooldown: 1.2, spookBonus: 1, hauntTime: 2.5, hauntReach: 110 },
+  // The rescue shrine: the living animal stands on it this long to bring a ghost back, once per level.
+  shrineTime: 4, shrineRadius: 46,
   hurtInvulnerable: 1.0,
   groundedTime: 3.5, // how long a wasp stays on the floor after the horn hits it
   beetle: { hp: 10, speed: 68, radius: 20, windup: 0.45, recover: 0.75, reach: 58 },
@@ -58,7 +62,7 @@ export interface Hero {
   x: number; y: number; r: number;
   fx: number; fy: number; // facing, length 1
   hp: number; maxHp: number; lives: number;
-  state: 'alive' | 'dead' | 'out'; // dead = coming back soon, out = no lives left (longer wait)
+  state: 'alive' | 'dead' | 'ghost'; // dead = coming back soon, ghost = no lives left
   respawn: number;
   inv: number; // seconds of invulnerability left
   hurt: number; // flash timer
@@ -67,7 +71,9 @@ export interface Hero {
   flying: boolean; flyFor: number; stamina: number; // stamina 0..1
   safeX: number; safeY: number; // last spot on solid ground
   moving: boolean;
-  wentOut: boolean; // ran out of lives at some point this level
+  wentOut: boolean; // became a ghost at some point this level
+  haunt: number; // ghost: seconds spent so far haunting the thing beside it
+  warp: number; // counts each time the rules put this animal somewhere (online play watches it)
   emote: number; emoteT: number; // which face is showing above it, and for how many more seconds
 }
 
@@ -80,6 +86,7 @@ export interface Enemy {
   armoured: boolean; cracked: boolean;
   shell: number; // boss: seconds until the cracked shell hardens again
   grounded: number; // wasps: seconds left on the floor
+  spook: number; // seconds left of being spooked by a ghost
   stun: number;
   awake: boolean;
   state: 'idle' | 'chase' | 'windup' | 'strike' | 'recover';
@@ -94,9 +101,9 @@ export interface Enemy {
 }
 
 export type GameEvent =
-  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote'; x: number; y: number }
+  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
-  | { type: 'heroHurt' | 'heroDown' | 'heroBack'; x: number; y: number; hero: number };
+  | { type: 'heroHurt' | 'heroDown' | 'heroBack' | 'heroGhost' | 'spook'; x: number; y: number; hero: number };
 
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
@@ -113,6 +120,9 @@ export class World {
   arenas: ('idle' | 'locked' | 'done')[];
   seen: boolean[]; // rooms a hero has been in, for the map
   exitOpen = false;
+  /** The rescue shrine: how long someone has stood on it, and whether it has been used up. */
+  shrineT = 0;
+  shrineUsed = false;
   /** Doorway squares each fight room has shut, so exactly those are reopened afterwards. */
   private arenaGates = new Map<number, number[]>();
   heroes: Hero[] = [];
@@ -123,6 +133,7 @@ export class World {
   pingT = 0; // seconds the "come here" call stays active
   pingBy = 0;
   private nextId = 1;
+  private lastDt = 0;
   private navCache = new Map<string, Int16Array>();
   private navAge = 0;
 
@@ -147,7 +158,7 @@ export class World {
       kind, x, y, r: k.radius, fx: 1, fy: 0, hp: k.hearts, maxHp: k.hearts, lives: TUNE.lives,
       state: 'alive', respawn: 0, inv: 0, hurt: 0, atkCd: 0, atkAnim: 0, pending: -1,
       spCd: 0, spAnim: 0, spPending: -1, flying: false, flyFor: 0, stamina: 1,
-      safeX: x, safeY: y, moving: false, wentOut: false, emote: 0, emoteT: 0,
+      safeX: x, safeY: y, moving: false, wentOut: false, haunt: 0, warp: 0, emote: 0, emoteT: 0,
     };
   }
 
@@ -156,7 +167,7 @@ export class World {
     const hp = Math.round(k.hp * (kind === 'boss' ? 1 + 0.3 * (this.level.tier - 1) : 1));
     const e: Enemy = {
       id: this.nextId++, kind, room, x, y, r: k.radius, hp, maxHp: hp,
-      armoured: kind === 'beetle' || kind === 'boss', cracked: false, shell: 0, grounded: 0, stun: 0, awake: false,
+      armoured: kind === 'beetle' || kind === 'boss', cracked: false, shell: 0, grounded: 0, spook: 0, stun: 0, awake: false,
       state: 'idle', move: 'bite', t: 0, dx: 0, dy: 0, hitDone: false, fx: -1, hurt: 0, vx: 0, vy: 0, summon: TUNE.boss.summonEvery * 0.5,
     };
     this.enemies.push(e);
@@ -344,6 +355,7 @@ export class World {
     if (this.status !== 'play') return;
     dt = Math.min(dt, 1 / 30);
     this.time += dt;
+    this.lastDt = dt;
     this.navAge += dt;
     if (this.navAge > 5) { this.navCache.clear(); this.navAge = 0; }
     if (this.pingT > 0) this.pingT -= dt;
@@ -355,7 +367,7 @@ export class World {
     this.updateRooms();
     this.updateObjects();
 
-    if (this.heroes.every((h) => h.state === 'out')) {
+    if (this.heroes.every((h) => h.state === 'ghost')) {
       this.status = 'lost';
       this.events.push({ type: 'lose', x: 0, y: 0 });
     }
@@ -380,6 +392,10 @@ export class World {
         for (const i of room.doors) if (this.tiles[i] === T.Floor) { this.tiles[i] = T.Gate; shut.push(i); }
         this.arenaGates.set(room.id, shut);
         for (const e of left) e.awake = true;
+        // A ghost left outside could not get past the shut doors, so it is pulled in beside its partner.
+        for (const h of this.heroes) {
+          if (h.state === 'ghost' && !inside(h)) { h.x = alive[0].x; h.y = alive[0].y; h.haunt = 0; h.warp++; }
+        }
         this.mapChanged();
         this.events.push({ type: 'arenaLock', x: (room.x0 + 7.5) * TILE, y: (room.y0 + 5.5) * TILE });
       } else if (!left.length) {
@@ -401,8 +417,9 @@ export class World {
     const alive = this.heroes.filter((h) => h.state === 'alive');
     // Pressure plates: the heavy one needs the T-Rex's weight, the small one any animal standing on it.
     for (const p of this.plates) {
-      p.down = alive.some((h) => !h.flying && (!p.heavy || h.kind === 'trex') && Math.hypot(h.x - p.x, h.y - p.y) < TUNE.plateRadius);
+      p.down = this.heroes.some((h) => (h.state === 'ghost' || (h.state === 'alive' && !h.flying)) && (!p.heavy || h.kind === 'trex') && Math.hypot(h.x - p.x, h.y - p.y) < TUNE.plateRadius);
     }
+    this.updateShrine(alive);
     this.level.locks.forEach((l) => {
       if (l.type !== 'plates' || this.opened[l.id]) return;
       const mine = this.plates.filter((p) => p.lock === l.id);
@@ -427,6 +444,26 @@ export class World {
     }
   }
 
+  /** The rescue shrine: a living animal standing on it brings its ghost partner back, once. */
+  private updateShrine(alive: Hero[]) {
+    const s = this.level.shrine;
+    const ghost = this.heroes.find((h) => h.state === 'ghost');
+    const on = !this.shrineUsed && !!ghost && alive.some((h) => !h.flying && Math.hypot(h.x - s.x, h.y - s.y) < TUNE.shrineRadius);
+    this.shrineT = on ? this.shrineT + this.lastDt : Math.max(0, this.shrineT - this.lastDt * 2);
+    if (!on || !ghost || this.shrineT < TUNE.shrineTime) return;
+    this.shrineUsed = true;
+    this.shrineT = 0;
+    let x = s.x, y = s.y;
+    for (const [ox, oy] of DIRS8) {
+      if (!this.blocked(s.x + ox * 52, s.y + oy * 52, ghost.r, 'ground')) { x = s.x + ox * 52; y = s.y + oy * 52; break; }
+    }
+    ghost.x = x; ghost.y = y; ghost.safeX = x; ghost.safeY = y;
+    ghost.state = 'alive'; ghost.lives = 1; ghost.hp = ghost.maxHp; ghost.inv = 2; ghost.stamina = 1;
+    ghost.haunt = 0; ghost.flying = false; ghost.atkCd = 0; ghost.spCd = 0; ghost.warp++;
+    this.events.push({ type: 'shrine', x: s.x, y: s.y });
+    this.events.push({ type: 'heroBack', x, y, hero: this.heroes.indexOf(ghost) });
+  }
+
   // ---------- Heroes ----------
 
   private updateHero(h: Hero, idx: number, inp: Input, dt: number) {
@@ -437,9 +474,9 @@ export class World {
     h.atkAnim = Math.max(0, h.atkAnim - dt);
     h.spAnim = Math.max(0, h.spAnim - dt);
 
-    if (h.state !== 'alive') {
+    if (h.state === 'dead') {
       h.respawn -= dt;
-      if (h.respawn <= 0 && this.heroes.some((o) => o.state !== 'out' || o === h)) this.reviveHero(h, idx);
+      if (h.respawn <= 0) this.reviveHero(h, idx);
       return;
     }
 
@@ -463,8 +500,70 @@ export class World {
     }
     h.moving = mag > 0.15;
 
-    if (h.kind === 'trex') this.updateTrex(h, inp, mx, my, dt);
+    if (h.state === 'ghost') this.updateGhost(h, inp, mx, my, dt);
+    else if (h.kind === 'trex') this.updateTrex(h, inp, mx, my, dt);
     else this.updateUnicorn(h, inp, mx, my, dt);
+  }
+
+  /** Everything a ghost of this animal could haunt from where it is floating. */
+  hauntTargets(h: Hero): { x: number; y: number }[] {
+    const reach = TUNE.ghost.hauntReach;
+    const near = (p: { x: number; y: number }) => Math.hypot(p.x - h.x, p.y - h.y) < reach;
+    if (h.kind === 'trex') {
+      return [...this.squares(T.Boulder), ...this.squares(T.Vine), ...this.beacons.filter((b) => !b.lit && b.kind === 'stomp')].filter(near);
+    }
+    return [...this.crystals.filter((c) => !c.active), ...this.beacons.filter((b) => !b.lit && b.kind === 'jab')].filter(near);
+  }
+
+  /**
+   * A ghost floats (over water too, but not through walls), cannot be hurt and
+   * cannot hurt. Its attack button spooks nearby enemies; holding its special
+   * button beside something its animal normally deals with slowly does that job.
+   */
+  private updateGhost(h: Hero, inp: Input, mx: number, my: number, dt: number) {
+    const k = TUNE.ghost;
+    h.flying = false; h.pending = -1; h.spPending = -1;
+
+    if (inp.attack && h.atkCd <= 0) {
+      h.atkCd = k.spookCooldown; h.atkAnim = 0.3;
+      this.events.push({ type: 'spook', x: h.x, y: h.y, hero: this.heroes.indexOf(h) });
+      for (const e of this.enemies) {
+        if (Math.hypot(e.x - h.x, e.y - h.y) > k.spookRadius + e.r) continue;
+        e.spook = k.spookTime;
+        e.awake = true;
+      }
+    }
+
+    const targets = inp.special ? this.hauntTargets(h) : [];
+    if (!targets.length) {
+      h.haunt = 0;
+      this.move(h, mx * k.speed * dt, my * k.speed * dt, 'fly');
+      return;
+    }
+    // Haunting: stay put until it is done.
+    h.haunt += dt;
+    if (h.haunt < k.hauntTime) return;
+    h.haunt = 0;
+    let mapTouched = false;
+    for (const t of targets) {
+      const i = Math.floor(t.y / TILE) * this.cols + Math.floor(t.x / TILE);
+      if (this.tiles[i] === T.Boulder || this.tiles[i] === T.Vine) {
+        this.events.push({ type: this.tiles[i] === T.Boulder ? 'boulder' : 'vine', x: t.x, y: t.y });
+        this.tiles[i] = T.Floor; mapTouched = true;
+        this.lockMaybeOpen(this.level.tag[i]);
+        continue;
+      }
+      const crystal = this.crystals.find((c) => c === t);
+      if (crystal) {
+        crystal.active = true;
+        this.openLock(crystal.lock);
+        this.events.push({ type: 'bridge', x: t.x, y: t.y });
+        continue;
+      }
+      const beacon = this.beacons.find((b) => b === t);
+      if (beacon) { beacon.lit = true; this.events.push({ type: 'beacon', x: t.x, y: t.y }); }
+    }
+    if (mapTouched) this.mapChanged();
   }
 
   private updateTrex(h: Hero, inp: Input, mx: number, my: number, dt: number) {
@@ -494,8 +593,8 @@ export class World {
         if (!inBite(e.x, e.y, e.r)) continue;
         if (this.isAirborne(e)) { this.events.push({ type: 'miss', x: e.x, y: e.y - 30 }); continue; }
         // The boss's shell shrugs off most of a bite until it has been cracked.
-        const dmg = e.kind === 'boss' && !e.cracked ? TUNE.boss.chipDamage : k.chompDamage;
-        if (e.kind === 'boss' && !e.cracked) this.events.push({ type: 'clink', x: e.x, y: e.y - 40 });
+        const dmg = e.kind === 'boss' && this.shelled(e) ? TUNE.boss.chipDamage : k.chompDamage;
+        if (e.kind === 'boss' && this.shelled(e)) this.events.push({ type: 'clink', x: e.x, y: e.y - 40 });
         this.damage(e, dmg, h.fx, h.fy, 200);
       }
       // Chewing through vines.
@@ -563,7 +662,7 @@ export class World {
     }
 
     if (!h.flying && inp.attack && h.atkCd <= 0) {
-      if (!this.aimAssist(h, k.jabReach * 1.2, (e) => !(e.armoured && !e.cracked))) {
+      if (!this.aimAssist(h, k.jabReach * 1.2, (e) => !this.shelled(e))) {
         this.faceNearest(h, [...this.crystals.filter((c) => !c.active), ...this.beacons.filter((b) => !b.lit && b.kind === 'jab')], k.jabReach * 1.3);
       }
       h.atkCd = k.jabCooldown; h.atkAnim = 0.16; h.pending = 0.04;
@@ -583,7 +682,7 @@ export class World {
       };
       for (const e of this.enemies) {
         if (!inLine(e.x, e.y, e.r)) continue;
-        if (e.armoured && !e.cracked) { this.events.push({ type: 'clink', x: e.x, y: e.y - 20 }); continue; }
+        if (this.shelled(e)) { this.events.push({ type: 'clink', x: e.x, y: e.y - 20 }); continue; }
         if (e.kind === 'wasp' && e.grounded <= 0) this.ground(e);
         this.damage(e, k.jabDamage, h.fx, h.fy, 150);
       }
@@ -619,7 +718,7 @@ export class World {
     for (const e of this.enemies) {
       const dx = e.x - h.x, dy = e.y - h.y;
       if (Math.hypot(dx, dy) > k.diveRadius + e.r) continue;
-      if (e.armoured && !e.cracked) { this.events.push({ type: 'clink', x: e.x, y: e.y - 20 }); continue; }
+      if (this.shelled(e)) { this.events.push({ type: 'clink', x: e.x, y: e.y - 20 }); continue; }
       if (e.kind === 'wasp' && e.grounded <= 0) this.ground(e);
       const n = norm(dx, dy);
       this.damage(e, k.diveDamage, n.x, n.y, 220);
@@ -662,10 +761,17 @@ export class World {
     h.lives = Math.max(0, h.lives - 1);
     h.flying = false; h.pending = -1; h.spPending = -1;
     h.x = h.safeX; h.y = h.safeY;
-    h.state = h.lives > 0 ? 'dead' : 'out';
-    if (h.state === 'out') h.wentOut = true;
-    h.respawn = h.lives > 0 ? TUNE.respawnTime : TUNE.outTime;
-    this.events.push({ type: 'heroDown', x: h.x, y: h.y, hero: idx });
+    h.atkAnim = 0; h.spAnim = 0; h.haunt = 0;
+    if (h.lives > 0) {
+      h.state = 'dead';
+      h.respawn = TUNE.respawnTime;
+      this.events.push({ type: 'heroDown', x: h.x, y: h.y, hero: idx });
+    } else {
+      h.state = 'ghost';
+      h.wentOut = true;
+      h.atkCd = 1; // a moment to take in what happened before the first spook
+      this.events.push({ type: 'heroGhost', x: h.x, y: h.y, hero: idx });
+    }
   }
 
   private reviveHero(h: Hero, idx: number) {
@@ -679,15 +785,18 @@ export class World {
       }
     }
     h.x = x; h.y = y; h.safeX = x; h.safeY = y;
-    h.hp = h.state === 'out' ? Math.min(h.maxHp, TUNE.outHearts) : h.maxHp;
-    h.state = 'alive'; h.inv = 2; h.stamina = 1;
+    h.hp = h.maxHp;
+    h.state = 'alive'; h.inv = 2; h.stamina = 1; h.warp++;
     this.events.push({ type: 'heroBack', x, y, hero: idx });
   }
 
   // ---------- Enemies ----------
 
   /** Wasps in the air are out of the T-Rex's reach and ignore ground attacks. */
-  isAirborne(e: Enemy): boolean { return e.kind === 'wasp' && e.grounded <= 0; }
+  isAirborne(e: Enemy): boolean { return e.kind === 'wasp' && e.grounded <= 0 && e.spook <= 0; }
+
+  /** Is its shell still keeping the horn out? A Stomp cracks it; a ghost's spook does the same for a while. */
+  shelled(e: Enemy): boolean { return e.armoured && !e.cracked && e.spook <= 0; }
 
   private ground(e: Enemy) {
     e.grounded = TUNE.groundedTime;
@@ -696,7 +805,7 @@ export class World {
   }
 
   private damage(e: Enemy, dmg: number, nx: number, ny: number, knock: number) {
-    e.hp -= dmg;
+    e.hp -= dmg + (e.spook > 0 ? TUNE.ghost.spookBonus : 0);
     e.hurt = 0.18;
     e.awake = true;
     if (e.kind !== 'plant' && e.kind !== 'boss') { e.vx += nx * knock; e.vy += ny * knock; }
@@ -717,6 +826,7 @@ export class World {
 
   private updateEnemy(e: Enemy, dt: number) {
     e.hurt = Math.max(0, e.hurt - dt);
+    e.spook = Math.max(0, e.spook - dt);
     const mode: MoveMode = this.isAirborne(e) ? 'fly' : 'ground';
     if (e.vx || e.vy) {
       this.move(e, e.vx * dt, e.vy * dt, mode);
