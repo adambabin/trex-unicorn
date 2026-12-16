@@ -35,10 +35,13 @@ export function botInput(w: World, idx: number, opt: BotOptions = {}): Input {
 function decide(w: World, idx: number, opt: BotOptions): Input {
   const me = w.heroes[idx], mate = w.heroes[1 - idx];
   const inp = noInput();
-  if (me.state !== 'alive') return inp;
+  if (me.state === 'dead') return inp;
+  const ghost = me.state === 'ghost';
   const isRex = me.kind === 'trex';
-  const mode: MoveMode = isRex ? 'ground' : 'fly';
-  const mateHere = mate.state === 'alive';
+  const mode: MoveMode = isRex && !ghost ? 'ground' : 'fly';
+  // "Here" means on the level in some form; a ghost partner can still be followed and can still call.
+  const mateHere = mate.state !== 'dead';
+  const mateAlive = mate.state === 'alive';
   const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
   const go = (x: number, y: number) => {
@@ -54,7 +57,7 @@ function decide(w: World, idx: number, opt: BotOptions): Input {
     }
     if (!s) return false;
     inp.mx = s.x; inp.my = s.y;
-    if (!isRex) flyIfNeeded(w, me, inp);
+    if (!isRex && !ghost) flyIfNeeded(w, me, inp);
     return true;
   };
   /** Steps to a spot, or to the nearest free square beside it. -1 if there is no way. */
@@ -72,17 +75,23 @@ function decide(w: World, idx: number, opt: BotOptions): Input {
   // "Come here" from the partner beats everything except hitting what is already in reach.
   const called = w.pingT > 0 && w.pingBy !== idx && mateHere;
 
+  if (ghost) {
+    if (called && dist(mate, me) > 80) { go(mate.x, mate.y); return inp; }
+    if (ghostTurn(w, me, mate, opt, inp, go, stepsNear)) return inp;
+    return wander();
+  }
+
   // ---- Pick an enemy this animal is good against ----
   let target: Enemy | null = null, best = Infinity;
-  const myRoom = w.roomOf(me), mateRoom = mateHere ? w.roomOf(mate) : -2;
+  const myRoom = w.roomOf(me), mateRoom = mateAlive ? w.roomOf(mate) : -2;
   for (const e of w.enemies) {
     if (isRex && w.isAirborne(e)) continue; // can't reach wasps in the air
-    if (!isRex && e.armoured && !e.cracked) continue; // horn bounces off
+    if (!isRex && w.shelled(e)) continue; // horn bounces off
     const dMe = dist(e, me);
     if (!opt.hunt) {
       // Fight what is in the room with us, or what has woken up nearby.
       const close = e.room === myRoom || e.room === mateRoom;
-      if (!close || (!e.awake && dMe > 260 && (!mateHere || dist(e, mate) > 260))) continue;
+      if (!close || (!e.awake && dMe > 260 && (!mateAlive || dist(e, mate) > 260))) continue;
     }
     const steps = stepsNear(e.x, e.y);
     if (steps < 0) continue;
@@ -108,7 +117,7 @@ function decide(w: World, idx: number, opt: BotOptions): Input {
 
   // The unicorn cannot hurt a beetle with its shell on, so it steps out of the way of a bite.
   if (!isRex) {
-    const biter = w.enemies.find((e) => e.armoured && !e.cracked && e.state === 'windup' && dist(e, me) < 105);
+    const biter = w.enemies.find((e) => w.shelled(e) && e.state === 'windup' && dist(e, me) < 105);
     if (biter) { away(me, biter, inp); flyIfNeeded(w, me, inp); return inp; }
   }
 
@@ -132,7 +141,10 @@ function decide(w: World, idx: number, opt: BotOptions): Input {
     return inp;
   }
 
+  return wander();
+
   // ---- Nothing it can do itself: walk up to whatever needs the partner, the way a player would ----
+  function wander(): Input {
   if (opt.hunt) {
     const spots: { x: number; y: number }[] = [];
     const l = w.level;
@@ -165,15 +177,69 @@ function decide(w: World, idx: number, opt: BotOptions): Input {
     if (lead) {
       // Walk right up, and never stop in a doorway: a fight room only starts once both animals are inside.
       if ((dist(lead, me) > 120 || w.roomOf(me) < 0) && !go(lead.x, lead.y)) { const n = norm(lead.x - me.x, lead.y - me.y); inp.mx = n.x; inp.my = n.y; }
-      else if (!isRex) flyIfNeeded(w, me, inp);
+      else if (!isRex && !ghost) flyIfNeeded(w, me, inp);
       return inp;
     }
   }
 
   // ---- Otherwise stay close to the partner ----
   if (mateHere && dist(mate, me) > 110) go(mate.x, mate.y);
-  else if (!isRex) flyIfNeeded(w, me, inp);
+  else if (!isRex && !ghost) flyIfNeeded(w, me, inp);
   return inp;
+  }
+}
+
+/**
+ * What a ghost does: spook whatever its living partner is fighting (first the
+ * ones the partner cannot hurt), otherwise haunt the things its animal would
+ * normally deal with, or weigh down its plate. Returns false if there is nothing to do.
+ */
+function ghostTurn(w: World, me: Hero, mate: Hero, opt: BotOptions, inp: Input, go: (x: number, y: number) => boolean, stepsNear: (x: number, y: number) => number): boolean {
+  const k = TUNE.ghost;
+  const isRex = me.kind === 'trex';
+  if (mate.state === 'alive') {
+    const mateRoom = w.roomOf(mate);
+    let target: Enemy | null = null, best = Infinity;
+    for (const e of w.enemies) {
+      const d = Math.hypot(e.x - mate.x, e.y - mate.y);
+      if (!(e.awake && (e.room === mateRoom || d < 300))) continue;
+      // The living partner cannot touch these until they are spooked.
+      const needsMe = mate.kind === 'unicorn' ? e.armoured && !e.cracked : e.kind === 'wasp' && e.grounded <= 0;
+      const score = d - (needsMe ? 1000 : 0) + (e.spook > 1 ? 2000 : 0);
+      if (score < best) { best = score; target = e; }
+    }
+    if (target) {
+      const d = Math.hypot(target.x - me.x, target.y - me.y);
+      if (d > k.spookRadius * 0.6) go(target.x, target.y);
+      if (d < k.spookRadius + target.r - 10 && target.spook < 1) inp.attack = true;
+      return true;
+    }
+  }
+  // Jobs: anything this animal's ghost can haunt, then its plate.
+  const near = (x: number, y: number) => opt.hunt || mate.state !== 'alive' || Math.hypot(x - mate.x, y - mate.y) < 900;
+  let job: { x: number; y: number; stand: boolean } | null = null, bestSteps = Infinity;
+  const add = (x: number, y: number, stand: boolean, bias = 0) => {
+    if (!near(x, y)) return;
+    const steps = stepsNear(x, y);
+    if (steps >= 0 && steps + bias < bestSteps) { bestSteps = steps + bias; job = { x, y, stand }; }
+  };
+  if (isRex) {
+    for (const b of w.squares(T.Boulder)) add(b.x, b.y, false);
+    for (const v of w.squares(T.Vine)) add(v.x, v.y, false);
+    for (const b of w.beacons) if (!b.lit && b.kind === 'stomp') add(b.x, b.y, false);
+  } else {
+    for (const c of w.crystals) if (!c.active) add(c.x, c.y, false);
+    for (const b of w.beacons) if (!b.lit && b.kind === 'jab') add(b.x, b.y, false);
+  }
+  for (const p of w.plates) if (!w.opened[p.lock] && p.heavy === isRex) add(p.x, p.y, true, 40);
+  if (!job) return false;
+  const j = job as { x: number; y: number; stand: boolean };
+  const d = Math.hypot(j.x - me.x, j.y - me.y);
+  if (j.stand) {
+    if (d > 10) { if (!go(j.x, j.y) || d < 40) { const n = norm(j.x - me.x, j.y - me.y); inp.mx = n.x * (d < 40 ? 0.5 : 1); inp.my = n.y * (d < 40 ? 0.5 : 1); } }
+  } else if (d > k.hauntReach - 30) go(j.x, j.y);
+  else inp.special = true;
+  return true;
 }
 
 /** The nearest useful thing this animal can do right now that is not a fight. */
@@ -181,6 +247,11 @@ function jobFor(w: World, me: Hero, mate: Hero, opt: BotOptions, stepsNear: (x: 
   const isRex = me.kind === 'trex';
   const jobs: Job[] = [];
   const mateHere = mate.state === 'alive';
+  // A ghost partner can be brought back at the shrine, once.
+  if (mate.state === 'ghost' && !w.shrineUsed) {
+    const steps = stepsNear(w.level.shrine.x, w.level.shrine.y);
+    if (steps >= 0) return { x: w.level.shrine.x, y: w.level.shrine.y, act: 'stand', near: 12, steps };
+  }
   // With a human partner, only do jobs in or next to the room the partner is in.
   const allowed = (x: number, y: number) => opt.hunt || !mateHere || Math.hypot(x - mate.x, y - mate.y) < 900;
   const add = (x: number, y: number, act: Job['act'], near: number, bias = 0) => {
@@ -212,7 +283,7 @@ function jobFor(w: World, me: Hero, mate: Hero, opt: BotOptions, stepsNear: (x: 
 function fightAsRex(w: World, me: Hero, t: Enemy, d: number, inp: Input, go: (x: number, y: number) => boolean) {
   const k = TUNE.trex;
   // Stomp when something armoured is close enough to crack.
-  const crackable = w.enemies.some((e) => e.armoured && !e.cracked && Math.hypot(e.x - me.x, e.y - me.y) < k.stompRadius + e.r - 30);
+  const crackable = w.enemies.some((e) => w.shelled(e) && Math.hypot(e.x - me.x, e.y - me.y) < k.stompRadius + e.r - 30);
   if (crackable && me.spCd <= 0) { inp.special = true; return; }
   // Step back from a bite or a slam that is being wound up.
   const danger = t.state === 'windup' && (t.kind === 'plant' || (t.kind === 'boss' && t.move === 'slam'));
@@ -226,7 +297,7 @@ function fightAsUnicorn(w: World, me: Hero, t: Enemy, d: number, inp: Input, go:
   const k = TUNE.unicorn;
   const reach = k.jabReach + t.r - 10;
   // Step away from the bite of something it cannot hurt, and from a slam.
-  const bully = w.enemies.find((e) => e.state === 'windup' && ((e.armoured && !e.cracked) || e.kind === 'boss') && Math.hypot(e.x - me.x, e.y - me.y) < e.r + (e.kind === 'boss' ? 150 : 85));
+  const bully = w.enemies.find((e) => e.state === 'windup' && (w.shelled(e) || e.kind === 'boss') && Math.hypot(e.x - me.x, e.y - me.y) < e.r + (e.kind === 'boss' ? 150 : 85));
   if (bully) { away(me, bully, inp); flyIfNeeded(w, me, inp); return; }
   const tooClose = t.kind === 'plant' ? 112 : t.kind === 'boss' ? t.r + 40 : 55;
   // Pick a spot to stand: on solid ground, close enough to jab, far enough not to be bitten.

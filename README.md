@@ -19,10 +19,12 @@ Hold your phone sideways. Pick an animal. Each level tells you its job at the to
 
 - Left thumb moves. Right thumb uses the buttons. **COME** calls your partner to you.
 - Keyboard: WASD or arrows to move, J or Space to attack, K or Shift for the special, L to call your partner.
-- Each animal has 3 lives per level. Lose all your hearts and you come back beside your partner after 3 seconds. Out of lives: you sit out for 10 seconds. If both are out at once, the level starts again.
+- Each animal has 3 lives per level. Lose all your hearts and you come back beside your partner after 3 seconds. Out of lives: you become a **ghost**. A ghost cannot fight or be hurt, but it floats over water, weighs down plates, and its two buttons change: **SPOOK** makes nearby enemies lose their shell or their height and take extra damage for a few seconds, and holding **HAUNT** beside a boulder, vine, crystal or beacon slowly does your animal's job there.
+- Each level has one **rescue shrine** (a stone with a heart; a pale arrow points to it). The living animal stands on it for 4 seconds and the ghost comes back with one life. It works once per level.
+- If both of you are ghosts at once, the level starts again with a new layout.
 - Some rooms are ambushes: once you are both inside, the doors shut until everything in there is beaten.
 - The little map under your hearts shows the rooms you have visited. A gold arrow points to the way out once it opens.
-- Up to three stars per level: one for finishing, one if nobody ran out of lives, one for beating the target time.
+- Up to three stars per level: one for finishing, one if nobody became a ghost, one for beating the target time.
 - Leave part-way and the menu offers to continue the mission from the level you were on.
 
 ## Playing with a friend

@@ -7,7 +7,7 @@ import { GuestSync, HostSync, Report, Snapshot } from '../src/sim/sync';
 import { Input, World, noInput } from '../src/sim/world';
 
 /** Plays one level as host and guest. `lag` is the delay each way, in sixtieths of a second. */
-function playOnline(seed: number, index: number, guestIdx: number, lag: number, seconds = 400) {
+function playOnline(seed: number, index: number, guestIdx: number, lag: number, seconds = 400, ghostIdx = -1) {
   const host = new World(generateLevel(seed, index)), guest = new World(generateLevel(seed, index));
   const hs = new HostSync(), gs = new GuestSync(guestIdx);
   const toGuest: { at: number; msg: string }[] = [], toHost: { at: number; msg: string }[] = [];
@@ -19,6 +19,13 @@ function playOnline(seed: number, index: number, guestIdx: number, lag: number, 
     // Messages that have "arrived" by now.
     while (toHost.length && toHost[0].at <= tick) guestInput = hs.applyReport(host, guestIdx, JSON.parse(toHost.shift()!.msg) as Report);
     while (toGuest.length && toGuest[0].at <= tick) gs.apply(guest, JSON.parse(toGuest.shift()!.msg) as Snapshot);
+
+    // Optionally, one animal loses all its lives early on (only the host can decide that).
+    if (ghostIdx >= 0 && tick >= 120 && tick < 2000 && host.heroes[ghostIdx].state === 'alive' && !host.heroes[ghostIdx].wentOut) {
+      host.heroes[ghostIdx].inv = 0;
+      host.hurtHero(host.heroes[ghostIdx], 99, 0, 0);
+    }
+    if (ghostIdx >= 0) host.heroes[1 - ghostIdx].lives = 3; // the other one must last, or the test is about luck
 
     // Host's phone.
     const hostInput = botInput(host, 1 - guestIdx, { hunt: true });
@@ -61,5 +68,20 @@ describe('online play', () => {
         }
       }, 60000);
     }
+  }
+
+  for (const [guestIdx, ghostIdx] of [[0, 0], [0, 1], [1, 0], [1, 1]]) {
+    it(`host and guest agree when the ${ghostIdx ? 'unicorn' : 'T-Rex'} becomes a ghost, guest as the ${guestIdx ? 'unicorn' : 'T-Rex'}`, () => {
+      for (const [seed, index] of [[2, 3], [3, 4]]) {
+        const r = playOnline(seed, index, guestIdx, 6, 900, ghostIdx);
+        const tag = `seed ${seed} level ${index}`;
+        expect(r.host.heroes[ghostIdx].wentOut, tag).toBe(true);
+        expect(r.host.status, tag).toBe('won');
+        expect(r.guest.status, tag).toBe('won');
+        expect(r.guest.shrineUsed, tag).toBe(r.host.shrineUsed);
+        expect(r.guest.heroes.map((h) => [h.state, h.hp, h.lives]), tag).toEqual(r.host.heroes.map((h) => [h.state, h.hp, h.lives]));
+        expect(Array.from(r.guest.tiles), tag).toEqual(Array.from(r.host.tiles));
+      }
+    }, 120000);
   }
 });
