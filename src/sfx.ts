@@ -1,0 +1,65 @@
+// Sound effects made on the spot from simple tones and noise. No sound files.
+
+let ctx: AudioContext | null = null;
+let noiseBuf: AudioBuffer | null = null;
+
+/** Browsers only allow sound after a tap or click, so the menu button calls this. */
+export function unlockAudio() {
+  try {
+    if (!ctx) ctx = new AudioContext();
+    if (ctx.state === 'suspended') void ctx.resume();
+  } catch { ctx = null; }
+}
+
+function tone(freq: number, to: number, dur: number, type: OscillatorType, vol: number, delay = 0) {
+  if (!ctx) return;
+  const t = ctx.currentTime + delay;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(ctx.destination);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+
+function noise(dur: number, vol: number, cutoff: number) {
+  if (!ctx) return;
+  if (!noiseBuf) {
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const t = ctx.currentTime;
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = noiseBuf;
+  f.type = 'lowpass'; f.frequency.value = cutoff;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f).connect(g).connect(ctx.destination);
+  s.start(t); s.stop(t + dur);
+}
+
+export const sfx: Record<string, () => void> = {
+  chomp: () => { noise(0.09, 0.35, 1800); tone(180, 70, 0.1, 'square', 0.12); },
+  jab: () => { tone(900, 1700, 0.07, 'triangle', 0.14); },
+  stomp: () => { tone(110, 35, 0.35, 'sine', 0.5); noise(0.3, 0.4, 500); },
+  dive: () => { tone(1200, 300, 0.15, 'triangle', 0.16); noise(0.12, 0.2, 2500); },
+  hit: () => { tone(320, 140, 0.08, 'square', 0.1); },
+  clink: () => { tone(2200, 1900, 0.09, 'triangle', 0.14); tone(3100, 2800, 0.07, 'sine', 0.08, 0.02); },
+  crack: () => { noise(0.18, 0.4, 3500); tone(500, 120, 0.15, 'sawtooth', 0.1); },
+  miss: () => { tone(500, 380, 0.08, 'sine', 0.06); },
+  grounded: () => { tone(700, 150, 0.25, 'sawtooth', 0.09); },
+  boulder: () => { noise(0.4, 0.5, 900); tone(90, 40, 0.3, 'sine', 0.3); },
+  enemyDead: () => { tone(500, 900, 0.08, 'square', 0.09); tone(900, 1400, 0.1, 'square', 0.08, 0.07); },
+  windup: () => { tone(240, 420, 0.18, 'sawtooth', 0.04); },
+  heroHurt: () => { tone(300, 110, 0.22, 'sawtooth', 0.16); },
+  heroDown: () => { tone(400, 60, 0.6, 'triangle', 0.2); },
+  heroBack: () => { tone(400, 800, 0.15, 'sine', 0.14); tone(800, 1200, 0.15, 'sine', 0.12, 0.12); },
+  splash: () => { noise(0.35, 0.35, 1400); },
+  bridge: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.18, 'triangle', 0.14, i * 0.09)); noise(0.5, 0.2, 600); },
+  ping: () => { tone(1100, 1100, 0.1, 'sine', 0.14); tone(1500, 1500, 0.14, 'sine', 0.12, 0.1); },
+  win: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.25, 'triangle', 0.16, i * 0.12)); },
+  lose: () => { [392, 330, 262, 196].forEach((f, i) => tone(f, f, 0.3, 'triangle', 0.16, i * 0.18)); },
+};

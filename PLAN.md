@@ -1,0 +1,294 @@
+# T-Rex and Unicorn: game plan
+
+A two-player online co-op dungeon crawler for phones. One player is the T-Rex (strong, slow, chomps), the other is the Unicorn (fast, flies, pierces). Levels are generated fresh every time inside fixed rules, grouped into five-level missions that get harder and end in a finale.
+
+Status: plan only. Nothing is built yet.
+
+## 1. Decisions made so far
+
+| Topic | Decision |
+|---|---|
+| Devices | Phones first, both players. Landscape, touch controls. Keyboard and gamepad also work. |
+| View | Angled top-down (Zelda/Hades style). Unicorn "flight" is gliding over pits, water and low walls. No platform jumping. |
+| Art | Everything drawn in code as smooth cartoon shapes with animation. No art files, no licences. |
+| Length | A mission is 5 levels, about 4-5 minutes each, 20-25 minutes total. Progress saves after each level. |
+| Out of lives | The fallen player becomes a ghost helper. Partner can rescue them once per level at a shrine. Both down means retry the level. |
+| Mix | Combat-led: about 60% fighting, 40% teamwork obstacles. |
+| Progression | Missions earn stars and gems that unlock moves, upgrades, biomes and harder tiers. |
+| Solo | A proper computer partner you can direct, good enough to be a real way to play. |
+| Accounts | Play instantly with progress saved on the device. Link Google later to back up and sync. |
+| Joining | Invite link or room code, as in Shanghai. No friends list, no strangers. |
+| Communication | Pings and emotes. No voice chat. |
+| First biomes | Jungle, Snow, Volcano. Desert later. |
+| Hosting | GitHub Pages first. iPhone app later by wrapping the same game. |
+
+## 2. What the research says
+
+### The games you named
+
+- **Fireboy and Watergirl** (the water/fire game). Each character can cross one hazard and dies in the other, and that single difference drives every puzzle. Its designer built the puzzle mechanics first and the characters second. Players take turns holding something for each other (a lever, a plate), so each has a moment of responsibility.
+  Take: one clear "only I can do this" rule per character. Do not take: the fire/water theme, side-view platforming or its level layouts.
+- **It Takes Two**. Hazelight designs abilities first and builds levels around them, looks for mechanics that "communicate with each other", and tests until talking to your partner feels essential. Each chapter introduces a new pair of abilities.
+  Take: new paired mechanics per biome, so each biome plays differently. Do not take: its characters, story or set pieces.
+
+### Other co-op lessons
+
+- **The tagalong trap** (Game Developer essays): if both characters can do the same things, players split up to be efficient and stop cooperating, or one player carries the other. Different jobs that cannot be swapped fix this.
+- **Lovers in a Dangerous Spacetime**: the team built the solo mode with a computer partner first, and said it improved the two-player design. That supports building our computer partner early instead of last.
+- **Dead players get bored**: the common complaint in co-op crawlers is that a dead player just waits. Giving the ghost a job keeps them in the game, which is the option you picked.
+
+### Generated levels
+
+- **Lock and key** (Dormans; Boris the Brave's write-ups): think of a level as a chain of locks and keys, where a "key" can be anything, including an ability. Never put a key behind its own lock. Solvability can be proven by a search over what is reachable.
+- **Cyclic generation** (Unexplored): build levels from loops instead of branching trees, so there is always a second way round and less backtracking. "Soft locks" can be passed without the key at a cost.
+- **Handmade pieces, generated arrangement**: the reliable recipe for generated levels that still feel designed is hand-built room templates arranged and filled by the generator.
+
+I found no published work on generating levels that *require* two different players. Section 6 is our own answer to that.
+
+## 3. Design pillars
+
+1. **Both are needed.** Every level contains things only the T-Rex can do and things only the Unicorn can do. The generator proves this before the level is used.
+2. **Different, not unequal.** The T-Rex is stronger and the Unicorn is more mobile, but both are equally fun and equally busy.
+3. **Forgiving, then demanding.** Level 1 of a mission teaches. Level 5 tests. Losing a life is a setback, not the end.
+4. **Readable on a phone.** Two action buttons and one ability button per character. Big shapes, clear tells before enemy attacks.
+5. **New every time, fair every time.** Levels come from a seed and a rule set. Bad levels are rejected by an automatic checker before anyone sees them.
+
+## 4. The two characters
+
+Controls: left thumb moves. Right thumb has Attack, Special and Ping.
+
+| | T-Rex | Unicorn |
+|---|---|---|
+| Health per life | 4 hearts | 3 hearts |
+| Speed | Slow | Fast |
+| Attack | **Chomp**: short, wide, heavy bite. Hold to grab a small enemy or object and throw it. | **Horn jab**: fast, narrow, long reach. Passes through enemies in a line. |
+| Special | **Stomp**: shockwave around the T-Rex. Cracks armour, breaks boulders and weak walls, flattens snowdrifts. Short cooldown. | **Fly**: lift off while a stamina bar lasts. Crosses pits, water and lava, avoids ground attacks. Ends in a diving horn strike. |
+| Only they can | Break heavy things, push blocks, hold heavy plates, chew through vines, crack armoured enemies. | Cross gaps, reach high switches, pierce crystals and shields, hit flying enemies. |
+| Weak against | Flying enemies, gaps, fast swarms at range. | Armoured enemies, heavy objects, crowds up close. |
+
+Teamwork moves, unlocked over time:
+
+- **Crack and pierce**: armoured enemies take no horn damage until a Stomp cracks them. Shielded enemies ignore Chomp until the horn pops the shield.
+- **Roar**: the T-Rex stuns nearby enemies for a moment. Stunned enemies take double horn damage.
+- **Knock down**: the Unicorn's dive grounds flying enemies so the T-Rex can chomp them.
+- **Toss**: the T-Rex throws the Unicorn across a gap too wide to fly, or up to a ledge.
+- **Lift**: the Unicorn carries a key item over a hazard to the T-Rex.
+
+Friendly fire is off.
+
+## 5. Lives and the ghost
+
+- Each player has 3 lives per level. A life is a set of hearts. Lose all hearts, lose a life, and reappear beside your partner after 3 seconds.
+- Out of lives: you become a **ghost**. A ghost cannot fight or be hurt. It can still do a weak version of its job so the level stays finishable: stand on plates, pull levers, float across gaps to reach switches, and tag enemies so the partner does extra damage to them.
+- A ghost cannot break, push, pierce or carry. Where a level needs one of those, the checker makes sure it is still passable (a slower route, or a rescue shrine placed before it).
+- **Rescue shrine**: one per level. The living player stands on it for a few seconds while defending it. The ghost returns with 1 life. Used once.
+- Both players ghosts: the level restarts with a fresh layout of the same difficulty. Mission progress is kept.
+- Lives refill at the start of each level.
+- Difficulty setting changes lives: Relaxed 5, Normal 3, Hard 2. We tune the numbers in playtests.
+
+## 6. How levels are generated
+
+The framework has four layers. Adding a biome means adding content to layers 2-4, not changing the generator.
+
+**Layer 1: the level recipe.** A level is 5 to 8 rooms. The generator first builds a small map of rooms as a loop with one or two side branches, then assigns each room a job:
+
+- Entrance (safe)
+- Fight room (doors lock until enemies are beaten)
+- Teamwork gate (an obstacle that needs one or both characters)
+- Objective room (collect, activate, protect, escort)
+- Shrine room (the rescue shrine, a breather)
+- Finale room (big fight or boss on level 5)
+
+**Layer 2: locks and keys.** Every gate is a lock with a type:
+
+- T-Rex locks: boulder, cracked wall, heavy plate, vine curtain, push block.
+- Unicorn locks: pit, river, high switch, crystal, wind lift.
+- Two-player locks: two plates far apart, a plate that holds a bridge for the other, toss gap, carry-across.
+
+Rules: each level has at least one T-Rex lock, one Unicorn lock and one two-player lock. Lock types alternate so neither player waits long. A key never sits behind its own lock.
+
+**Layer 3: room templates.** Each room is picked from a library of hand-built layouts for that biome, with marked spots for enemies, hazards, pickups and locks. The generator fills the spots. Templates can be mirrored and rotated, so 30 templates per biome give a lot of variety.
+
+**Layer 4: the difficulty budget.** Each level gets a number of points to spend on enemies and hazards, and a cap on how complex the teamwork gates can be. Harder enemies cost more points. See section 7.
+
+**The checker.** Before a level is used, a program plays it as a map problem and confirms:
+
+1. The pair can finish it.
+2. The T-Rex alone cannot, and the Unicorn alone cannot.
+3. One living player plus one ghost can still finish it.
+4. Every objective item and the shrine can be reached.
+5. The expected length falls inside the 4-5 minute target.
+
+A level that fails is thrown away and another is generated. This takes milliseconds.
+
+**Seeds.** A level is fully decided by a short seed. Both phones build the same level from the same seed, so only the seed is sent over the network. Seeds also allow "play this exact mission again" and a shared daily mission later.
+
+## 7. Missions and difficulty
+
+- A **mission** belongs to one biome and has **levels 1 to 5**.
+- Budget rises each level:
+
+| Level | Role | Rooms | Budget | New things |
+|---|---|---|---|---|
+| 1 | Warm-up | 5 | Low | Basic enemies, simple one-character locks |
+| 2 | Build | 6 | Low-medium | First two-player lock, second enemy type |
+| 3 | Twist | 6-7 | Medium | The biome's special hazard, a timed objective |
+| 4 | Pressure | 7-8 | High | Mixed enemy groups that need teamwork moves |
+| 5 | Finale | 6 + boss room | Highest | Boss or last-stand fight that needs both jobs |
+
+- Objectives rotate so missions differ: defeat everything, collect the eggs, light the beacons, protect the nest, escort the hatchling, beat the boss (level 5).
+- **Tiers** give long-term difficulty. Beating a biome's mission at tier 1 unlocks tier 2 of that biome: bigger budgets, tougher enemy variants, tighter timers. Tiers have no upper limit, which is what makes play endless.
+- Each level awards up to 3 stars: finished, nobody became a ghost, bonus goal met.
+
+## 8. Biomes at launch
+
+Each biome brings a look, a hazard, a teamwork twist, three or four enemies and a boss.
+
+| Biome | Hazard | Teamwork twist | Enemies (examples) | Boss idea |
+|---|---|---|---|---|
+| Jungle (starter) | Rivers, thorn patches | Vines the T-Rex chews open; rivers the Unicorn crosses to lower a log bridge | Beetles (armoured), snapping plants, dart frogs, wasps (flying) | Giant armoured beetle: crack, then pierce |
+| Snow | Ice that slides you, cold wind that grounds flight in marked zones | T-Rex flattens drifts to make a path; Unicorn melts ice crystals with the horn | Snow crabs, ice bats, rolling snowballs, yeti cubs | Yeti that hides behind ice shields |
+| Volcano (hard) | Lava rivers, falling rocks | T-Rex pushes stone blocks into lava as stepping stones; Unicorn flies ahead to shut vents | Magma slugs, fire wisps (flying), rock golems (armoured) | Lava serpent that surfaces in turns for each player |
+
+Desert is the first planned expansion.
+
+## 9. Progress and unlocks
+
+- **Stars** unlock biomes and tiers. Jungle is open from the start; Snow and Volcano open with star totals.
+- **Gems** drop in levels and buy upgrades in a small tree for each animal: more hearts, shorter Stomp cooldown, longer flight, and the teamwork moves from section 4.
+- Upgrades belong to the player's account, not to a pairing, so you keep them with any partner.
+- When partners have different upgrades, enemy budgets scale to the pair so a new player is not carried and a veteran is not bored.
+- The record screen shows each biome, tier, best stars and best time.
+
+## 10. Playing alone
+
+The computer partner plays whichever animal you did not pick.
+
+- It follows you, fights sensibly, and does its job at locks without being told when the answer is obvious.
+- The Ping button directs it: ping a spot for "go there", ping a lock for "do your thing here", ping an enemy for "attack this".
+- It uses the checker's solution for the level, so it always knows what its job is at each gate.
+- It has lives and becomes a ghost like a person would.
+- If a human partner disconnects mid-level, the computer takes over their animal until they rejoin.
+
+This partner is built early because it is also how levels get tested automatically: two computer players run thousands of generated levels overnight and report how often they finish and how long it takes.
+
+## 11. Technology
+
+### Engine: Phaser 4
+
+Phaser is a free 2D game framework that runs directly in the browser. Version 4 came out in April 2026 with a rebuilt renderer. Reasons to use it:
+
+- Built for phones and browsers first, which matches the plan. It has touch input, cameras, physics for top-down movement and collision, tile maps, particles and sound built in.
+- Wraps cleanly into an iPhone app later with Capacitor.
+- Godot was the main alternative. Its browser export has a history of trouble on iPhone Safari, and iPhone browsers are our first target.
+- Three.js, which the sailing and FPS games use, is a 3D library. A 2D game in it means hand-building what Phaser already provides.
+
+Built with TypeScript and Vite, deployed to GitHub Pages by a workflow, the same setup as fps-01 and minecraft-notes.
+
+Art in code: each creature is a small rig of drawn parts (body, head, jaw, legs, tail, wings) animated by moving the parts, so no sprite sheets are needed. Sound and music are generated in code as in the sailing game.
+
+### Online play
+
+Reuse what Shanghai does: **PeerJS** to connect the two phones directly, with your **Metered** account as the relay when a direct connection is not possible.
+
+- The host's phone runs the level: enemies, damage, objects, objectives. The guest sends its inputs and receives the state.
+- Each player's own animal responds instantly on their own phone and is corrected gently if the two phones disagree. Without this, the guest would feel lag on every move.
+- Fast-changing data (positions) is sent in "latest wins" mode, about 15 times a second. Important events (a door opened, a life lost) are sent in guaranteed mode.
+- Only the seed is sent for the level itself.
+
+This is a bigger networking job than Shanghai, because an action game sends data constantly while a card game sends a message per move. It is still well within what a direct phone-to-phone connection handles.
+
+Relay use: most pairs connect directly and use no Metered data. When the relay is needed, I estimate roughly 70 MB per hour of play. The Metered account is on the TURN Trial plan with 500 MB (dashboard, 16 Dec), which is about 7 hours of relayed play, shared with Shanghai. It is not yet known whether that resets monthly. The fallback is a small relay on Cloudflare's free plan (the account flight-watcher uses). It is on hold and tracked as a backlog ticket.
+
+### Accounts and saved progress
+
+Use **Firebase**, as in minecraft-notes:
+
+- First launch creates an anonymous account silently. Progress saves to the device and to Firestore.
+- "Link Google" upgrades that same account, keeping the progress. Signing in on another phone brings it back.
+- One small document per player (stars, gems, upgrades, records, settings), written at the end of each level. This is far below the free plan's limits.
+- A new Firebase project for this game, separate from the Minecraft one, so the rules and data do not mix. Still free.
+
+For the App Store later: Apple requires "Sign in with Apple" to be offered when Google sign-in is. Firebase supports it.
+
+### Services in your repos and whether to reuse them
+
+| Service | Used in | Reuse? |
+|---|---|---|
+| GitHub Pages | Shanghai, fps-01, minecraft-notes, others | Yes. Hosting. |
+| PeerJS + Metered relay | Shanghai | Yes. Connecting the two players. |
+| Firebase Auth + Firestore | minecraft-notes | Yes. Accounts and saved progress. |
+| Supabase | spoiler-warning | No. It would work, but free projects pause after a week without activity and the free plan allows two projects. Firebase's anonymous-then-link sign-in is also a better fit. |
+| Cloudflare Workers | flight-watcher | Not at first. Held as the fallback relay. |
+| Notion backlog | fps-01 | Optional. See open questions. |
+
+Expected running cost: zero.
+
+### iPhone app later
+
+Phase 1 is a web app that can be added to the home screen, like Shanghai. Phase 2 wraps the same code with Capacitor into a real iPhone app. That needs an Apple developer account (99 USD a year) and a Mac with Xcode for the final build, which is the first unavoidable cost.
+
+## 12. Testing
+
+- **Generator tests**: generate thousands of seeds per biome and tier; every one must pass the checker. Run on every change.
+- **Rules tests**: combat numbers, lives, ghost and shrine logic as plain unit tests.
+- **Computer-vs-level runs**: two computer partners play generated missions to measure completion rate, time and lives lost per level. This is how the difficulty table gets tuned.
+- **Two-phone tests in the cloud**: two browser windows connected through a local PeerJS server, the method Shanghai's notes describe.
+- **Real devices**: playing across networks (one phone on mobile data) can only be checked on real phones, by you and a friend.
+
+## 13. Build order
+
+Each step ends with something you can play on your phone.
+
+1. **Feel prototype.** One hand-built jungle room, both animals, touch controls, three enemy types, basic computer partner. Goal: decide whether moving and fighting feel good before building anything else.
+2. **Generator and one mission.** Lock-and-key generator, checker, jungle templates, five-level mission, objectives, difficulty budget. Solo with the computer partner.
+3. **Online co-op.** Room codes, host/guest sync, pings and emotes, reconnect with computer takeover.
+4. **Lives, ghost, shrine, progression, accounts.** Stars, gems, upgrade trees, Firebase save and Google link, record screen.
+5. **Snow and Volcano, bosses, sound, polish.** Tiers, difficulty settings, tutorial level.
+6. **iPhone app.** Capacitor wrap, Sign in with Apple, App Store review.
+
+## 14. Risks
+
+| Risk | Response |
+|---|---|
+| Generated levels feel samey | More templates per biome, biome-specific twists, rotating objectives. Measure by playing. |
+| Lag makes combat feel bad on phones | Instant local control of your own animal, generous hit windows, enemy attacks with clear wind-ups. Test early in step 3. |
+| Computer partner is frustrating | It follows the checker's solution, and the Ping button overrides it. Built in step 1 so it gets the most testing time. |
+| One animal is more fun | Track damage dealt, deaths and gate time per animal in test runs and balance from the numbers. |
+| Touch controls are cramped | Three buttons maximum on the right thumb. Tested on a real phone in step 1. |
+| Too close to an existing game | Own characters, own mechanics, own art drawn in code, no borrowed names, levels or themes. |
+
+## 15. Smaller decisions (agreed 16 Dec)
+
+1. **Audience.** All ages, cartoon knock-outs, no gore.
+2. **Camera.** Each phone follows its own animal, with an arrow pointing to the partner. Fight rooms lock only once both are inside.
+3. **Mid-mission quitting.** A mission can be resumed from the start of the level you were on, by either player hosting.
+4. **Who hosts.** Whoever creates the room. If the host drops, the level pauses until they return.
+5. **Daily mission.** Later, after the three biomes are done.
+6. **Task tracking.** Notion: "T-Rex and Unicorn Game Backlog", same layout as the Shanghai and Clanker Survival backlogs. Finished tickets move to Pending testing; the owner closes them.
+7. **Relay.** Metered only for now. The account is on the 500 MB TURN Trial plan, shared with Shanghai. The Cloudflare backup relay is on hold and has a backlog ticket.
+8. **Names.** "Mission" for the set and "Level 1-5" inside it.
+
+## Sources
+
+- [Fireboy and Watergirl: how the puzzle mechanics shape the experience](https://mechanicsofmagic.com/2023/05/16/fireboy-and-watergirl-how-the-mechanics-of-the-puzzle-influence-the-experience-of-the-game)
+- [How Co-Op Changes the Game: a conversation with Josef Fares](https://www.avclub.com/josef-fares-it-takes-two-interview)
+- [It Takes Two developer interview (Unreal Engine)](https://www.unrealengine.com/developer-interviews/it-takes-two-lovingly-marries-story-and-gameplay-together)
+- [Avoiding the "tagalong trap"](https://gamedeveloper.com/design/avoiding-the-quot-tagalong-trap-quot-)
+- [The four atoms of cooperative video games](https://gamedeveloper.com/design/the-four-atoms-of-cooperative-video-games)
+- [Co-op communication in Lovers in a Dangerous Spacetime](https://gamedeveloper.com/design/co-op-communication-in-i-lovers-in-a-dangerous-spacetime-i-)
+- [Design of co-op games](https://oldmario.itch.io/game-design-coop)
+- [Steam discussion on dead players in co-op](https://steamcommunity.com/app/1911610/discussions/0/651430120157878121)
+- [Unexplored's secret: cyclic dungeon generation](https://gamedeveloper.com/design/unexplored-s-secret-cyclic-dungeon-generation-)
+- [Dungeon generation in Unexplored (Boris the Brave)](https://www.boristhebrave.com/2021/04/10/dungeon-generation-in-unexplored/)
+- [Lock and key dungeons (Boris the Brave)](https://www.boristhebrave.com/2021/02/27/lock-and-key-dungeons)
+- [Graph-based generation of action-adventure dungeon levels](https://researchportal.bath.ac.uk/en/publications/graph-based-generation-of-action-adventure-dungeon-levels-using-a/)
+- [Tunics: procedural dungeon generation](https://github.com/Legofarmen/tunics-gms/wiki/Procedural-dungeon-generation)
+- [Phaser v4.0.0 release](https://github.com/phaserjs/phaser/releases/tag/v4.0.0)
+- [Phaser 4 renderer](https://phaser.io/news/2026/04/phaser-4-renderer-faster-cleaner-and-built-for-modern-games)
+- [Godot forum: problems with iPhone when exporting to HTML5](https://forum.godotengine.org/t/problems-with-iphone-when-exporting-to-html5/67937)
+- [WebRTC data channels for games (MDN)](https://developer.mozilla.org/en-US/docs/Games/Techniques/WebRTC_data_channels)
+- [Metered pricing](https://metered.ca/pricing)
+- [Supabase project pausing](https://supabase.com/docs/guides/platform/free-project-pausing)
+- [Firebase Realtime Database limits](https://firebase.google.com/docs/database/usage/limits?hl=en)
+- [Cloudflare Durable Objects free tier](https://developers.cloudflare.com/changelog/2025-04-07-durable-objects-free-tier)
