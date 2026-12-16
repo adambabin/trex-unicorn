@@ -1,0 +1,294 @@
+// Every picture in the game is drawn here from simple shapes. There are no
+// image files. Each creature is drawn facing right, standing on the point
+// (0, 0); the game flips and moves it into place.
+
+import * as Phaser from 'phaser';
+import type { Enemy, Hero } from './sim/world';
+
+type G = Phaser.GameObjects.Graphics;
+
+/** Mix a colour toward white, used to flash a creature when it is hit. */
+function tint(hex: number, toward: number, amt: number): number {
+  const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+  const tr = (toward >> 16) & 255, tg = (toward >> 8) & 255, tb = toward & 255;
+  return (Math.round(r + (tr - r) * amt) << 16) | (Math.round(g + (tg - g) * amt) << 8) | Math.round(b + (tb - b) * amt);
+}
+
+function shadow(g: G, w: number, alpha = 0.22) {
+  g.fillStyle(0x0b2a12, alpha);
+  g.fillEllipse(0, 4, w, w * 0.34);
+}
+
+function eye(g: G, x: number, y: number, r: number, look = 1) {
+  g.fillStyle(0xffffff, 1); g.fillCircle(x, y, r);
+  g.fillStyle(0x1b1b2f, 1); g.fillCircle(x + look * r * 0.3, y, r * 0.55);
+  g.fillStyle(0xffffff, 1); g.fillCircle(x + look * r * 0.1, y - r * 0.3, r * 0.2);
+}
+
+export function drawTrex(g: G, h: Hero, time: number) {
+  g.clear();
+  const flash = h.hurt > 0 ? 0.75 : 0;
+  const c = (hex: number) => tint(hex, 0xffffff, flash);
+  const walk = h.moving ? Math.sin(time * 14) : 0;
+  const bob = h.moving ? Math.abs(Math.sin(time * 14)) * 3 : Math.sin(time * 3) * 1.2;
+
+  // Stomp: crouch, hop, slam.
+  let hop = 0, squash = 1;
+  if (h.spAnim > 0) {
+    const t = 1 - h.spAnim / 0.53;
+    hop = t < 0.5 ? Math.sin((t / 0.5) * Math.PI) * 22 : 0;
+    squash = t >= 0.5 ? 1 - Math.sin(((t - 0.5) / 0.5) * Math.PI) * 0.22 : 1;
+  }
+  // Chomp: lunge the head forward and snap the jaw.
+  const chompT = h.atkAnim > 0 ? 1 - h.atkAnim / 0.24 : -1;
+  const lunge = chompT >= 0 ? Math.sin(Math.min(1, chompT * 1.6) * Math.PI) * 12 : 0;
+  const jaw = chompT >= 0 ? (chompT < 0.4 ? 0.75 : 0.75 * Math.max(0, 1 - (chompT - 0.4) / 0.2)) : 0.08 + Math.max(0, Math.sin(time * 2)) * 0.05;
+
+  shadow(g, 70 - hop * 0.8);
+  g.save();
+  g.translateCanvas(0, -hop - bob);
+  g.scaleCanvas(1 + (1 - squash) * 0.5, squash);
+
+  // Far leg, tail, body.
+  g.fillStyle(c(0x3d9a4a), 1);
+  g.fillRoundedRect(-14 - walk * 7, -14, 13, 18 + bob, 5);
+  g.fillTriangle(-20, -40, -66, -22 + walk * 4, -18, -14);
+  g.fillStyle(c(0x56b860), 1);
+  g.fillEllipse(-4, -30, 60, 44);
+  g.fillStyle(c(0xc8ecb0), 1);
+  g.fillEllipse(2, -22, 38, 24);
+  // Back plates.
+  g.fillStyle(c(0x2f7d3b), 1);
+  for (let i = 0; i < 4; i++) g.fillTriangle(-30 + i * 11, -46 - (i === 1 || i === 2 ? 4 : 0), -24 + i * 11, -58 - (i === 1 || i === 2 ? 4 : 0), -18 + i * 11, -47 - (i === 1 || i === 2 ? 4 : 0));
+  // Near leg and foot.
+  g.fillStyle(c(0x49a956), 1);
+  g.fillRoundedRect(-2 + walk * 7, -14, 14, 18 + bob, 5);
+  g.fillStyle(c(0x2f7d3b), 1);
+  g.fillRoundedRect(-2 + walk * 7, 0 + bob, 20, 6, 3);
+  g.fillRoundedRect(-14 - walk * 7, 0 + bob, 18, 6, 3);
+  // Tiny arm.
+  g.fillStyle(c(0x49a956), 1);
+  g.fillRoundedRect(16, -30, 12, 5, 2);
+
+  // Head.
+  const hx = 22 + lunge, hy = -52;
+  g.fillStyle(c(0x56b860), 1);
+  g.fillEllipse(12 + lunge * 0.5, -42, 26, 30); // neck
+  // Lower jaw swings open.
+  g.save();
+  g.translateCanvas(hx - 6, hy + 6);
+  g.rotateCanvas(jaw);
+  g.fillStyle(c(0x49a956), 1);
+  g.fillRoundedRect(0, 0, 34, 9, 4);
+  g.fillStyle(0xffffff, 1);
+  for (let i = 0; i < 4; i++) g.fillTriangle(8 + i * 6, 0, 11 + i * 6, -5, 14 + i * 6, 0);
+  g.restore();
+  // Mouth inside, upper jaw, teeth.
+  g.fillStyle(c(0x56b860), 1);
+  g.fillRoundedRect(hx - 12, hy - 14, 50, 22, 9);
+  g.fillStyle(0xffffff, 1);
+  for (let i = 0; i < 5; i++) g.fillTriangle(hx + 4 + i * 6, hy + 7, hx + 7 + i * 6, hy + 13, hx + 10 + i * 6, hy + 7);
+  eye(g, hx + 6, hy - 6, 6);
+  g.fillStyle(c(0x2f7d3b), 1);
+  g.fillCircle(hx + 32, hy - 6, 1.8);
+  // Angry little brow.
+  g.lineStyle(3, c(0x2f7d3b), 1);
+  g.lineBetween(hx - 1, hy - 14, hx + 12, hy - 11);
+  g.restore();
+}
+
+export function drawUnicorn(g: G, h: Hero, time: number) {
+  g.clear();
+  const flash = h.hurt > 0 ? 0.6 : 0;
+  const c = (hex: number) => tint(hex, 0xff6b6b, flash);
+  const walk = h.moving && !h.flying ? Math.sin(time * 18) : 0;
+  const bob = h.flying ? Math.sin(time * 9) * 3 : h.moving ? Math.abs(Math.sin(time * 18)) * 3 : Math.sin(time * 3) * 1;
+  const lift = h.flying ? 34 + Math.min(1, h.flyFor * 5) * 0 : 0;
+  const jabT = h.atkAnim > 0 ? 1 - h.atkAnim / 0.16 : -1;
+  const lunge = jabT >= 0 ? Math.sin(jabT * Math.PI) * 14 : 0;
+
+  shadow(g, h.flying ? 38 : 52, h.flying ? 0.15 : 0.22);
+  g.save();
+  g.translateCanvas(lunge, -lift - bob);
+
+  // Tail.
+  const sway = Math.sin(time * 5) * 4;
+  g.fillStyle(c(0x7ad3ff), 1); g.fillEllipse(-28, -22 + sway * 0.4, 16, 12);
+  g.fillStyle(c(0xb892ff), 1); g.fillEllipse(-32, -15 + sway * 0.7, 15, 11);
+  g.fillStyle(c(0xff8fc8), 1); g.fillEllipse(-34, -7 + sway, 13, 10);
+
+  // Wings behind the body when flying.
+  if (h.flying) {
+    const flap = Math.sin(time * 26) * 0.6;
+    g.save(); g.translateCanvas(-4, -32); g.rotateCanvas(-0.9 + flap);
+    g.fillStyle(c(0xdff4ff), 1); g.fillEllipse(0, -18, 18, 40);
+    g.restore();
+  }
+
+  // Legs (tucked while flying).
+  const legLen = h.flying ? 9 : 17;
+  g.fillStyle(c(0xe9e4f5), 1);
+  g.fillRoundedRect(-18 - walk * 5, -12, 6, legLen, 3);
+  g.fillRoundedRect(10 + walk * 5, -12, 6, legLen, 3);
+  g.fillStyle(c(0xffffff), 1);
+  g.fillRoundedRect(-12 + walk * 5, -12, 6, legLen, 3);
+  g.fillRoundedRect(16 - walk * 5, -12, 6, legLen, 3);
+  g.fillStyle(c(0xff8fc8), 1);
+  g.fillRoundedRect(-12 + walk * 5, -12 + legLen - 4, 6, 4, 2);
+  g.fillRoundedRect(16 - walk * 5, -12 + legLen - 4, 6, 4, 2);
+
+  // Body, neck, head.
+  g.fillStyle(c(0xffffff), 1);
+  g.fillEllipse(0, -22, 50, 28);
+  g.fillPoints([{ x: 10, y: -30 }, { x: 20, y: -52 }, { x: 32, y: -46 }, { x: 24, y: -20 }] as Phaser.Math.Vector2[], true);
+  g.fillEllipse(30, -50, 26, 17);
+  g.fillStyle(c(0xffe3ef), 1);
+  g.fillEllipse(39, -47, 10, 9); // muzzle
+  // Mane.
+  g.fillStyle(c(0xff8fc8), 1); g.fillCircle(20, -58, 7);
+  g.fillStyle(c(0xb892ff), 1); g.fillCircle(14, -49, 7);
+  g.fillStyle(c(0x7ad3ff), 1); g.fillCircle(10, -39, 7);
+  // Ear and horn.
+  g.fillStyle(c(0xffffff), 1); g.fillTriangle(22, -57, 25, -67, 30, -57);
+  g.fillStyle(c(0xffc93c), 1); g.fillTriangle(31, -58, 37, -57, 52, -78);
+  g.lineStyle(1.5, c(0xe09f1f), 1);
+  g.lineBetween(35, -60, 38, -63); g.lineBetween(39, -65, 42, -68);
+  eye(g, 31, -51, 4.2);
+  g.fillStyle(c(0xff8fc8), 0.8); g.fillCircle(34, -45, 2.5); // cheek
+
+  // Front wing.
+  if (h.flying) {
+    const flap = Math.sin(time * 26) * 0.6;
+    g.save(); g.translateCanvas(2, -30); g.rotateCanvas(-0.5 - flap);
+    g.fillStyle(c(0xffffff), 1); g.fillEllipse(0, -20, 20, 44);
+    g.fillStyle(c(0xdff4ff), 1); g.fillEllipse(-2, -22, 9, 30);
+    g.restore();
+  }
+  g.restore();
+}
+
+function dizzy(g: G, y: number, time: number) {
+  g.fillStyle(0xffe066, 1);
+  for (let i = 0; i < 3; i++) {
+    const a = time * 6 + (i * Math.PI * 2) / 3;
+    g.fillCircle(Math.cos(a) * 16, y + Math.sin(a) * 5, 3);
+  }
+}
+
+export function drawBeetle(g: G, e: Enemy, time: number) {
+  g.clear();
+  const warn = e.state === 'windup' ? 0.5 + Math.sin(time * 40) * 0.3 : 0;
+  const c = (hex: number) => tint(tint(hex, 0xff3b30, warn), 0xffffff, e.hurt > 0 ? 0.8 : 0);
+  const walk = e.state === 'chase' && e.stun <= 0 ? Math.sin(time * 12 + e.id) : 0;
+  const rear = e.state === 'windup' ? -6 : 0;
+  shadow(g, 50);
+  g.lineStyle(4, c(0x2b2d42), 1);
+  for (let i = -1; i <= 1; i++) g.lineBetween(i * 11, -8, i * 14 + walk * 4 * (i === 0 ? -1 : 1), 3);
+  g.save();
+  g.translateCanvas(0, rear);
+  g.fillStyle(c(0x2b2d42), 1);
+  g.fillEllipse(18, -12, 20, 18); // head
+  g.lineStyle(4, c(0x2b2d42), 1);
+  g.lineBetween(24, -16, 34, -24); g.lineBetween(24, -8, 35, -6); // pincers
+  const shell = e.cracked ? 0x9a8fb5 : 0x6a4c93;
+  g.fillStyle(c(shell), 1);
+  g.fillEllipse(-2, -17, 44, 34);
+  g.fillStyle(c(e.cracked ? 0xb5acc9 : 0x8a63c2), 1);
+  g.fillEllipse(-6, -23, 24, 13);
+  g.lineStyle(2, c(0x3c2a5c), 1);
+  g.lineBetween(-2, -33, -2, -1);
+  if (e.cracked) {
+    g.lineStyle(2.5, 0x2b2d42, 1);
+    g.beginPath(); g.moveTo(-16, -28); g.lineTo(-8, -20); g.lineTo(-13, -12); g.lineTo(-5, -5); g.strokePath();
+    g.beginPath(); g.moveTo(10, -30); g.lineTo(6, -20); g.lineTo(13, -13); g.strokePath();
+  } else {
+    g.fillStyle(0xffffff, 0.55); g.fillEllipse(-10, -26, 10, 5); // shine: the shell is hard
+  }
+  eye(g, 22, -15, 3.5);
+  g.restore();
+  if (e.stun > 0) dizzy(g, -42, time);
+}
+
+export function drawPlant(g: G, e: Enemy, time: number) {
+  g.clear();
+  const c = (hex: number) => tint(hex, 0xffffff, e.hurt > 0 ? 0.8 : 0);
+  const wind = e.state === 'windup';
+  const sway = wind ? Math.sin(time * 45) * 2.5 : Math.sin(time * 2 + e.id) * 3;
+  const pull = wind ? -8 : e.state === 'recover' && e.t > 1.05 ? 16 : 0;
+  shadow(g, 44);
+  g.fillStyle(c(0x2f7d3b), 1);
+  g.fillEllipse(-14, -3, 24, 10); g.fillEllipse(14, -3, 24, 10);
+  g.lineStyle(7, c(0x3d9a4a), 1);
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(-4 + sway * 0.4, -16); g.lineTo(pull * 0.5 + sway, -30); g.strokePath();
+  const hx = 4 + pull + sway, hy = -40;
+  const open = wind ? 0.95 : e.state === 'recover' && e.t > 1.05 ? 0.05 : 0.3 + Math.sin(time * 3 + e.id) * 0.08;
+  g.fillStyle(c(wind ? 0xff3b30 : 0xd62839), 1);
+  g.slice(hx, hy, 21, open, Math.PI * 2 - open, false);
+  g.fillPath();
+  g.fillStyle(0xffffff, 0.9);
+  g.fillCircle(hx - 9, hy - 9, 3.5); g.fillCircle(hx - 12, hy + 6, 2.5); g.fillCircle(hx - 1, hy - 15, 2.5);
+  // Teeth along both lips.
+  g.fillStyle(0xffffff, 1);
+  for (const s of [1, -1]) {
+    for (let i = 1; i <= 3; i++) {
+      const r0 = i * 5.5, a = open * s;
+      const px = hx + Math.cos(a) * r0, py = hy + Math.sin(a) * r0;
+      g.fillTriangle(px - 2, py, px + 3, py, px + 0.5, py - 5 * s);
+    }
+  }
+  if (e.stun > 0) dizzy(g, -68, time);
+}
+
+export function drawWasp(g: G, e: Enemy, time: number) {
+  g.clear();
+  const down = e.grounded > 0;
+  const warn = e.state === 'windup' ? 0.5 + Math.sin(time * 40) * 0.3 : 0;
+  const c = (hex: number) => tint(tint(hex, 0xff3b30, warn), 0xffffff, e.hurt > 0 ? 0.8 : 0);
+  const height = down ? 0 : 30 + Math.sin(time * 6 + e.id) * 4;
+  shadow(g, down ? 34 : 24, down ? 0.22 : 0.14);
+  g.save();
+  g.translateCanvas(0, -height - 10);
+  if (down) g.rotateCanvas(2.6); // on its back
+  // Wings.
+  const flick = down ? 0.3 : 0.5 + Math.abs(Math.sin(time * 60)) * 0.5;
+  g.fillStyle(0xffffff, 0.55 * flick + 0.2);
+  g.fillEllipse(-6, -12, 12, 24); g.fillEllipse(4, -13, 12, 26);
+  // Stinger, abdomen with stripes, head.
+  g.fillStyle(c(0x2b2d42), 1);
+  g.fillTriangle(-20, -2, -30, 2, -20, 4);
+  g.fillStyle(c(0xffd23f), 1);
+  g.fillEllipse(-8, 0, 28, 18);
+  g.fillStyle(c(0x2b2d42), 1);
+  g.fillRoundedRect(-14, -8, 4, 16, 2); g.fillRoundedRect(-6, -9, 4, 18, 2);
+  g.fillCircle(10, -2, 9);
+  eye(g, 13, -4, 3.5);
+  g.restore();
+  if (down) dizzy(g, -30, time);
+}
+
+// ---------- The room ----------
+
+export const COLORS = {
+  grassA: 0x8fd16a, grassB: 0x86c861, wall: 0x2f6b3a, canopy: 0x3f8f4a, canopyLight: 0x58ad5c,
+  water: 0x4fb3e8, waterDeep: 0x3b9bd6, bank: 0x6aa84f, log: 0x9c6b3f, logDark: 0x7a5230,
+};
+
+export function drawBoulder(g: G, x: number, y: number, seed: number) {
+  g.fillStyle(0x0b2a12, 0.22); g.fillEllipse(x, y + 16, 46, 14);
+  g.fillStyle(0x8d99ae, 1); g.fillEllipse(x, y, 46, 40);
+  g.fillStyle(0xa9b4c6, 1); g.fillEllipse(x - 6, y - 7, 26, 18);
+  g.lineStyle(2, 0x5c677d, 1);
+  g.beginPath(); g.moveTo(x + 4 + (seed % 5), y - 14); g.lineTo(x + 9, y - 2); g.lineTo(x + 3, y + 8); g.strokePath();
+}
+
+export function drawCrystal(g: G, x: number, y: number, active: boolean, time: number) {
+  const pulse = 0.5 + Math.sin(time * 4) * 0.5;
+  g.fillStyle(0x0b2a12, 0.22); g.fillEllipse(x, y + 18, 40, 12);
+  g.fillStyle(0x7a5230, 1); g.fillRoundedRect(x - 16, y + 6, 32, 12, 4);
+  const glow = active ? 0xfff07a : 0x7ad3ff;
+  g.fillStyle(glow, active ? 0.45 : 0.15 + pulse * 0.2); g.fillCircle(x, y - 10, 30 + pulse * 4);
+  g.fillStyle(active ? 0xffd23f : 0x58c4f6, 1);
+  g.fillPoints([{ x, y: y - 36 }, { x: x + 14, y: y - 12 }, { x, y: y + 10 }, { x: x - 14, y: y - 12 }] as Phaser.Math.Vector2[], true);
+  g.fillStyle(0xffffff, 0.6);
+  g.fillPoints([{ x, y: y - 36 }, { x: x + 5, y: y - 12 }, { x, y: y + 10 }, { x: x - 14, y: y - 12 }] as Phaser.Math.Vector2[], true);
+}
