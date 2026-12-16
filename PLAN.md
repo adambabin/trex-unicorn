@@ -198,7 +198,7 @@ Reuse what Shanghai does: **PeerJS** to connect the two phones directly, with yo
 
 This is a bigger networking job than Shanghai, because an action game sends data constantly while a card game sends a message per move. It is still well within what a direct phone-to-phone connection handles.
 
-Relay use: most pairs connect directly and use no Metered data. When the relay is needed, I estimate roughly 70 MB per hour of play. I could not confirm the current free allowance from Metered's pricing page: sources give figures from 500 MB to 50 GB a month. Please check the number in your Metered dashboard. If it is tight, the fallback is a small relay on Cloudflare (you already have an account from flight-watcher), which has a free plan that allows this.
+Relay use: most pairs connect directly and use no Metered data. When the relay is needed, I estimate roughly 70 MB per hour of play. The Metered account is on the TURN Trial plan with 500 MB (dashboard, 16 Dec), which is about 7 hours of relayed play, shared with Shanghai. It is not yet known whether that resets monthly. The fallback is a small relay on Cloudflare's free plan (the account flight-watcher uses). It is on hold and tracked as a backlog ticket.
 
 ### Accounts and saved progress
 
@@ -258,18 +258,16 @@ Each step ends with something you can play on your phone.
 | Touch controls are cramped | Three buttons maximum on the right thumb. Tested on a real phone in step 1. |
 | Too close to an existing game | Own characters, own mechanics, own art drawn in code, no borrowed names, levels or themes. |
 
-## 15. Open questions
+## 15. Smaller decisions (agreed 16 Dec)
 
-None block step 1. My default is listed for each; tell me where you disagree.
-
-1. **Audience.** Are children playing? Default: all ages, cartoon knock-outs, no gore.
-2. **Camera.** Default: each phone follows its own animal, with an arrow pointing to the partner; fight rooms lock only once both are inside.
-3. **Mid-mission quitting.** Default: a mission can be resumed from the start of the level you were on, by either player hosting.
-4. **Who hosts.** Default: whoever creates the room. If the host drops, the level pauses until they return.
-5. **Daily mission.** A shared seed everyone plays that day. Default: later, after step 5.
-6. **Task tracking.** Default: a Notion backlog like fps-01. Say if you prefer GitHub issues or nothing.
-7. **Metered allowance.** Needs the figure from your dashboard (section 11).
-8. **Names.** "Mission" for the set and "Level 1-5" inside it. Default: keep these.
+1. **Audience.** All ages, cartoon knock-outs, no gore.
+2. **Camera.** Each phone follows its own animal, with an arrow pointing to the partner. Fight rooms lock only once both are inside.
+3. **Mid-mission quitting.** A mission can be resumed from the start of the level you were on, by either player hosting.
+4. **Who hosts.** Whoever creates the room. If the host drops, the level pauses until they return.
+5. **Daily mission.** Later, after the three biomes are done.
+6. **Task tracking.** Notion: "T-Rex and Unicorn Game Backlog", same layout as the Shanghai and Clanker Survival backlogs. Finished tickets move to Pending testing; the owner closes them.
+7. **Relay.** Metered only for now. The account is on the 500 MB TURN Trial plan, shared with Shanghai. The Cloudflare backup relay is on hold and has a backlog ticket.
+8. **Names.** "Mission" for the set and "Level 1-5" inside it.
 
 ## Sources
 
