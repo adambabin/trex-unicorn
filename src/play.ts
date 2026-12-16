@@ -1,12 +1,16 @@
-// The game screen: runs the rules every frame and draws the room, the
+// The game screen: runs the rules every frame and draws the level, the
 // creatures and the effects.
 
 import * as Phaser from 'phaser';
-import { COLORS, drawBeetle, drawBoulder, drawCrystal, drawPlant, drawTrex, drawUnicorn, drawWasp } from './draw';
-import { session } from './session';
+import { COLORS, drawBeacon, drawBeetle, drawBoss, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawPlant, drawPlate, drawTrex, drawUnicorn, drawVine, drawWasp } from './draw';
+import { say as banner, session } from './session';
 import { sfx } from './sfx';
 import { botInput } from './sim/bot';
-import { COLS, Enemy, GameEvent, ROOM_H, ROOM_W, ROWS, T, TILE, TUNE, noInput } from './sim/world';
+import { Enemy, GameEvent, T, TILE, TUNE, noInput } from './sim/world';
+
+/** The map is painted in blocks of this many squares, so blocks off screen can be skipped. */
+const CHUNK_W = 16, CHUNK_H = 12;
+const watery = (t: T) => t === T.Water || t === T.Bridge || t === T.Planks;
 
 type G = Phaser.GameObjects.Graphics;
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: number; size: number; grav: number }
@@ -16,10 +20,9 @@ interface Swoosh { x: number; y: number; angle: number; life: number; max: numbe
 export class PlayScene extends Phaser.Scene {
   private heroG: G[] = [];
   private enemyG = new Map<number, G>();
-  private boulderG = new Map<number, G>();
-  private crystalG!: G;
+  private chunks: { g: G[]; x: number; y: number; w: number; h: number }[] = [];
+  private objG!: G; // things that can change: boulders, vines, gates, crystals, plates, eggs...
   private waterG!: G;
-  private bridgeG!: G;
   private groundFx!: G; // warnings painted on the floor
   private fx!: G; // sparks and swooshes on top
   private particles: Particle[] = [];
@@ -34,29 +37,20 @@ export class PlayScene extends Phaser.Scene {
   constructor() { super('play'); }
 
   create() {
-    this.heroG = []; this.enemyG.clear(); this.boulderG.clear();
+    this.heroG = []; this.enemyG.clear(); this.chunks = [];
     this.particles = []; this.rings = []; this.swooshes = [];
     this.clock = 0; this.hitStop = 0; this.ended = false;
 
-    this.drawRoom();
+    const w = session.world;
+    for (let cy = 0; cy * CHUNK_H < w.rows; cy++) for (let cx = 0; cx * CHUNK_W < w.cols; cx++) this.drawChunk(cx * CHUNK_W, cy * CHUNK_H);
     this.waterG = this.add.graphics().setDepth(-8);
-    this.bridgeG = this.add.graphics().setDepth(-7);
+    this.objG = this.add.graphics().setDepth(-6);
     this.groundFx = this.add.graphics().setDepth(-5);
-    this.crystalG = this.add.graphics();
     this.fx = this.add.graphics().setDepth(9000);
     this.heroG = [this.add.graphics(), this.add.graphics()];
 
-    const w = session.world;
-    for (const b of w.boulders()) {
-      const g = this.add.graphics();
-      const x = (b.tx + 0.5) * TILE, y = (b.ty + 0.5) * TILE;
-      drawBoulder(g, x, y, b.ty);
-      g.setDepth(y + 10);
-      this.boulderG.set(b.ty * COLS + b.tx, g);
-    }
-
     const cam = this.cameras.main;
-    cam.setBounds(0, 0, ROOM_W, ROOM_H);
+    cam.setBounds(0, 0, w.cols * TILE, w.rows * TILE);
     cam.setBackgroundColor(COLORS.wall);
     this.fitCamera();
     this.scale.on('resize', this.fitCamera, this);
@@ -67,50 +61,48 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private fitCamera() {
-    const { width, height } = this.scale;
-    // Show about 9 squares of height, but never more than the room itself.
-    const zoom = Math.max(height / (TILE * 9.2), width / ROOM_W, height / ROOM_H);
-    this.cameras.main.setZoom(zoom);
+    // Show about 9 squares of height: close enough to see the animals well on a phone.
+    this.cameras.main.setZoom(this.scale.height / (TILE * 9.2));
   }
 
-  /** The parts of the room that never change, painted once. */
-  private drawRoom() {
+  /** Paint one block of the map: the parts that never change (grass, water, trees). */
+  private drawChunk(x0: number, y0: number) {
     const w = session.world;
+    const x1 = Math.min(w.cols, x0 + CHUNK_W), y1 = Math.min(w.rows, y0 + CHUNK_H);
     const g = this.add.graphics().setDepth(-10);
-    let seed = 7;
+    const top = this.add.graphics().setDepth(-9);
+    let seed = 7 + x0 * 131 + y0 * 977;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) & 0xffff) / 0xffff;
-    for (let ty = 0; ty < ROWS; ty++) {
-      for (let tx = 0; tx < COLS; tx++) {
-        const t = w.tileAt(tx, ty), x = tx * TILE, y = ty * TILE;
-        if (t === T.Wall) continue;
-        g.fillStyle(t === T.Water || t === T.Bridge ? COLORS.water : (tx + ty) % 2 ? COLORS.grassA : COLORS.grassB, 1);
+    for (let ty = y0; ty < y1; ty++) {
+      for (let tx = x0; tx < x1; tx++) {
+        const t = w.level.tiles[ty * w.cols + tx] as T, x = tx * TILE, y = ty * TILE;
+        if (t === T.Wall) {
+          // Trees: a round leafy top that overlaps the squares around it.
+          const cx = x + TILE / 2, cy = y + TILE / 2;
+          top.fillStyle(COLORS.canopy, 1); top.fillCircle(cx + (rnd() - 0.5) * 8, cy + (rnd() - 0.5) * 8, 30);
+          top.fillStyle(COLORS.canopyLight, 1); top.fillCircle(cx - 7 + rnd() * 4, cy - 8 + rnd() * 4, 14);
+          continue;
+        }
+        if (watery(t)) {
+          g.fillStyle(COLORS.waterDeep, 1); g.fillRect(x, y, TILE, TILE);
+          g.fillStyle(COLORS.bank, 1);
+          if (!watery(w.tileAt(tx - 1, ty))) g.fillRect(x, y, 5, TILE);
+          if (!watery(w.tileAt(tx + 1, ty))) g.fillRect(x + TILE - 5, y, 5, TILE);
+          if (!watery(w.tileAt(tx, ty - 1))) g.fillRect(x, y, TILE, 5);
+          if (!watery(w.tileAt(tx, ty + 1))) g.fillRect(x, y + TILE - 5, TILE, 5);
+          continue;
+        }
+        g.fillStyle((tx + ty) % 2 ? COLORS.grassA : COLORS.grassB, 1);
         g.fillRect(x, y, TILE, TILE);
-        if (t === T.Water || t === T.Bridge) {
-          g.fillStyle(COLORS.waterDeep, 1);
-          g.fillRect(x + (w.tileAt(tx - 1, ty) === T.Water || w.tileAt(tx - 1, ty) === T.Bridge ? 0 : 5), y, TILE, TILE);
-          if (w.tileAt(tx - 1, ty) !== T.Water && w.tileAt(tx - 1, ty) !== T.Bridge) { g.fillStyle(COLORS.bank, 1); g.fillRect(x, y, 5, TILE); }
-          if (w.tileAt(tx + 1, ty) !== T.Water && w.tileAt(tx + 1, ty) !== T.Bridge) { g.fillStyle(COLORS.bank, 1); g.fillRect(x + TILE - 5, y, 5, TILE); }
-        } else {
-          // Grass tufts and the odd flower.
-          for (let i = 0; i < 2; i++) {
-            const px = x + 6 + rnd() * 36, py = y + 8 + rnd() * 34;
-            if (rnd() < 0.12) { g.fillStyle(rnd() < 0.5 ? 0xfff07a : 0xffb3d1, 1); g.fillCircle(px, py, 3); g.fillStyle(0xffffff, 1); g.fillCircle(px, py, 1.2); }
-            else { g.fillStyle(0x6fb552, 1); g.fillTriangle(px - 3, py, px, py - 7, px + 3, py); }
-          }
+        // Grass tufts and the odd flower.
+        for (let i = 0; i < 2; i++) {
+          const px = x + 6 + rnd() * 36, py = y + 8 + rnd() * 34;
+          if (rnd() < 0.12) { g.fillStyle(rnd() < 0.5 ? 0xfff07a : 0xffb3d1, 1); g.fillCircle(px, py, 3); g.fillStyle(0xffffff, 1); g.fillCircle(px, py, 1.2); }
+          else { g.fillStyle(0x6fb552, 1); g.fillTriangle(px - 3, py, px, py - 7, px + 3, py); }
         }
       }
     }
-    // Trees: a dark base, then round leafy tops that overlap the squares around them.
-    const top = this.add.graphics().setDepth(-9);
-    for (let ty = 0; ty < ROWS; ty++) {
-      for (let tx = 0; tx < COLS; tx++) {
-        if (w.tileAt(tx, ty) !== T.Wall) continue;
-        const cx = (tx + 0.5) * TILE, cy = (ty + 0.5) * TILE;
-        top.fillStyle(COLORS.wall, 1); top.fillRect(tx * TILE, ty * TILE, TILE, TILE);
-        top.fillStyle(COLORS.canopy, 1); top.fillCircle(cx + (rnd() - 0.5) * 8, cy + (rnd() - 0.5) * 8, 30);
-        top.fillStyle(COLORS.canopyLight, 1); top.fillCircle(cx - 7 + rnd() * 4, cy - 8 + rnd() * 4, 14);
-      }
-    }
+    this.chunks.push({ g: [g, top], x: x0 * TILE, y: y0 * TILE, w: (x1 - x0) * TILE, h: (y1 - y0) * TILE });
   }
 
   update(_t: number, deltaMs: number) {
@@ -127,8 +119,8 @@ export class PlayScene extends Phaser.Scene {
       const dt = Math.min(frame, 1 / 60);
       frame -= dt;
       const inputs = [noInput(), noInput()];
-      inputs[session.player] = session.input;
-      inputs[1 - session.player] = botInput(w, 1 - session.player);
+      inputs[session.player] = session.auto ? botInput(w, session.player, { hunt: true }) : session.input;
+      inputs[1 - session.player] = botInput(w, 1 - session.player, { hunt: session.auto });
       w.step(dt, inputs);
     }
     for (const ev of w.events) this.onEvent(ev);
@@ -204,7 +196,7 @@ export class PlayScene extends Phaser.Scene {
         this.hitStop = 0.035;
         break;
       case 'enemyDead':
-        this.burst(ev.x, ev.y - 16, 18, ev.kind === 'wasp' ? 0xffd23f : ev.kind === 'plant' ? 0xd62839 : 0x8a63c2, 240, 6);
+        this.burst(ev.x, ev.y - 16, ev.kind === 'boss' ? 60 : 18, ev.kind === 'wasp' ? 0xffd23f : ev.kind === 'plant' ? 0xd62839 : ev.kind === 'boss' ? 0xffd23f : 0x8a63c2, ev.kind === 'boss' ? 380 : 240, 6);
         this.ring(ev.x, ev.y, 8, 50, 0.25, 0xffffff, 4);
         this.hitStop = 0.06;
         cam.shake(90, 0.005);
@@ -220,14 +212,35 @@ export class PlayScene extends Phaser.Scene {
       case 'miss': this.say(ev.x, ev.y - 30, 'too high!', '#ffd6a5'); break;
       case 'grounded': this.say(ev.x, ev.y - 50, 'grounded!', '#ffe066'); break;
       case 'boulder':
-        this.boulderG.get(Math.floor(ev.y / TILE) * COLS + Math.floor(ev.x / TILE))?.destroy();
         this.burst(ev.x, ev.y, 16, 0x8d99ae, 260, 8, 500);
         break;
+      case 'vine': this.burst(ev.x, ev.y, 12, 0x3d9a4a, 220, 6, 400); break;
       case 'bridge':
-        this.say(ev.x, ev.y - 50, 'The bridge is down!', '#fff07a');
+        this.say(ev.x, ev.y - 50, 'A bridge drops!', '#fff07a');
         this.ring(ev.x, ev.y - 10, 10, 90, 0.5, 0xfff07a, 6);
-        this.drawBridge();
         cam.shake(160, 0.006);
+        break;
+      case 'gate': banner('Click! A gate slides open.', 2); cam.shake(160, 0.006); break;
+      case 'egg': {
+        const p = w.progress();
+        this.say(ev.x, ev.y - 40, `Egg ${p.done} of ${p.need}!`, '#fff07a');
+        this.burst(ev.x, ev.y - 10, 14, 0xfff07a, 200, 5);
+        break;
+      }
+      case 'beacon': {
+        const p = w.progress();
+        this.say(ev.x, ev.y - 56, `Beacon ${p.done} of ${p.need}!`, '#fff07a');
+        this.ring(ev.x, ev.y - 14, 10, 110, 0.6, 0xfff07a, 6);
+        break;
+      }
+      case 'exitOpen': banner('The way out is open!\nFollow the gold arrow.', 3.5); break;
+      case 'arenaLock': banner('Ambush! The doors slam shut.', 2.2); cam.shake(200, 0.008); break;
+      case 'arenaClear': banner('Room clear!', 1.6); break;
+      case 'shellBack': this.say(ev.x, ev.y - 100, 'Armour is back!', '#cfd8ff'); break;
+      case 'slam':
+        cam.shake(300, 0.016);
+        this.ring(ev.x, ev.y, 30, TUNE.boss.slamRadius, 0.4, 0xff6b6b, 10);
+        this.burst(ev.x, ev.y, 22, 0xc8b68a, 280, 6, 200);
         break;
       case 'splash':
         this.burst(ev.x, ev.y, 18, 0xbfe6ff, 220, 5);
@@ -253,45 +266,67 @@ export class PlayScene extends Phaser.Scene {
     this.swooshes = this.swooshes.filter((s) => s.life > 0);
   }
 
-  private drawBridge() {
-    const g = this.bridgeG, w = session.world;
-    g.clear();
-    for (let ty = 0; ty < ROWS; ty++) {
-      for (let tx = 0; tx < COLS; tx++) {
-        if (w.tileAt(tx, ty) !== T.Bridge) continue;
-        const x = tx * TILE, y = ty * TILE;
-        for (let i = 0; i < 4; i++) {
-          g.fillStyle(i % 2 ? COLORS.log : COLORS.logDark, 1);
-          g.fillRoundedRect(x + i * 12, y - 3, 12, TILE + 6, 4);
-        }
-      }
-    }
-  }
-
   // ---------- Drawing every frame ----------
 
   private drawWorld() {
     const w = session.world, time = this.clock;
 
-    // Ripples on the river.
-    const wg = this.waterG;
-    wg.clear();
+    // Only bother with what the camera can see.
+    const view = this.cameras.main.worldView;
+    for (const c of this.chunks) {
+      const on = c.x < view.right + 40 && c.x + c.w > view.x - 40 && c.y < view.bottom + 40 && c.y + c.h > view.y - 40;
+      c.g[0].setVisible(on); c.g[1].setVisible(on);
+    }
+    const tx0 = Math.max(0, Math.floor(view.x / TILE) - 1), tx1 = Math.min(w.cols - 1, Math.floor(view.right / TILE) + 1);
+    const ty0 = Math.max(0, Math.floor(view.y / TILE) - 1), ty1 = Math.min(w.rows - 1, Math.floor(view.bottom / TILE) + 2);
+    const inView = (o: { x: number; y: number }) => o.x > view.x - 80 && o.x < view.right + 80 && o.y > view.y - 80 && o.y < view.bottom + 100;
+
+    // Water ripples, and everything that can change: bridges, boulders, vines, gates.
+    const wg = this.waterG, og = this.objG;
+    wg.clear(); og.clear();
     wg.lineStyle(2, 0xffffff, 0.35);
-    for (let ty = 1; ty < ROWS - 1; ty++) {
-      for (let tx = 0; tx < COLS; tx++) {
-        const t = w.tileAt(tx, ty);
-        if (t !== T.Water && !(t === T.Bridge && !w.bridgeDown)) continue;
-        const ox = ((time * 14 + ty * 17 + tx * 31) % TILE);
-        wg.lineBetween(tx * TILE + 8, ty * TILE + ox, tx * TILE + 20, ty * TILE + ox);
-        wg.lineBetween(tx * TILE + 26, ty * TILE + ((ox + 24) % TILE), tx * TILE + 40, ty * TILE + ((ox + 24) % TILE));
+    // Flat things first, so standing things are drawn over them.
+    for (const p of w.plates) if (inView(p)) drawPlate(og, p.x, p.y, p.heavy, p.down, time);
+    if (inView(w.level.exit)) drawExit(og, w.level.exit.x, w.level.exit.y, w.exitOpen, time);
+    for (let ty = ty0; ty <= ty1; ty++) {
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const t = w.tileAt(tx, ty), x = tx * TILE, y = ty * TILE;
+        if (t === T.Water || t === T.Bridge) {
+          const ox = ((time * 14 + ty * 17 + tx * 31) % TILE);
+          wg.lineBetween(x + 8, y + ox, x + 20, y + ox);
+          wg.lineBetween(x + 26, y + ((ox + 24) % TILE), x + 40, y + ((ox + 24) % TILE));
+        } else if (t === T.Planks) {
+          const across = watery(w.tileAt(tx, ty - 1)) || watery(w.tileAt(tx, ty + 1)); // logs lie across the way you walk
+          for (let i = 0; i < 4; i++) {
+            og.fillStyle(i % 2 ? COLORS.log : COLORS.logDark, 1);
+            if (across) og.fillRoundedRect(x + i * 12, y - 3, 12, TILE + 6, 4); else og.fillRoundedRect(x - 3, y + i * 12, TILE + 6, 12, 4);
+          }
+        } else if (t === T.Boulder) drawBoulder(og, x + TILE / 2, y + TILE / 2, ty + tx);
+        else if (t === T.Vine) drawVine(og, x + TILE / 2, y + TILE / 2, time, tx + ty);
+        else if (t === T.Gate) drawGate(og, x + TILE / 2, y + TILE / 2, w.level.tag[ty * w.cols + tx] >= 0);
       }
     }
+    for (const c of w.crystals) if (inView(c)) drawCrystal(og, c.x, c.y, c.active, time);
+    for (const e of w.eggs) if (!e.taken && inView(e)) drawEgg(og, e.x, e.y, time);
+    for (const b of w.beacons) if (inView(b)) drawBeacon(og, b.x, b.y, b.kind, b.lit, time);
 
     // Warnings on the floor, so attacks can be dodged.
     const gf = this.groundFx;
     gf.clear();
     for (const e of w.enemies) {
       if (e.state !== 'windup') continue;
+      if (e.kind === 'boss') {
+        const k = e.move === 'slam' ? TUNE.boss.slamWindup : TUNE.boss.chargeWindup, p = 1 - e.t / k;
+        if (e.move === 'slam') {
+          gf.fillStyle(0xff3b30, 0.12 + p * 0.22); gf.fillCircle(e.x, e.y, TUNE.boss.slamRadius);
+          gf.lineStyle(4, 0xff3b30, 0.8); gf.strokeCircle(e.x, e.y, TUNE.boss.slamRadius * p);
+        } else {
+          const len = TUNE.boss.chargeSpeed * TUNE.boss.chargeTime;
+          gf.lineStyle(e.r * 2, 0xff3b30, 0.12 + p * 0.25);
+          gf.lineBetween(e.x, e.y, e.x + e.dx * len, e.y + e.dy * len);
+        }
+        continue;
+      }
       const k = e.kind === 'plant' ? TUNE.plant.windup : e.kind === 'beetle' ? TUNE.beetle.windup : TUNE.wasp.windup;
       const p = 1 - e.t / k;
       if (e.kind === 'plant' || e.kind === 'beetle') {
@@ -325,6 +360,7 @@ export class PlayScene extends Phaser.Scene {
     // Enemies.
     const seen = new Set<number>();
     for (const e of w.enemies) {
+      if (!inView(e) && e.kind !== 'boss') continue; // off screen: its picture is dropped below
       seen.add(e.id);
       let g = this.enemyG.get(e.id);
       if (!g) { g = this.add.graphics(); this.enemyG.set(e.id, g); }
@@ -335,19 +371,15 @@ export class PlayScene extends Phaser.Scene {
     }
     for (const [id, g] of this.enemyG) if (!seen.has(id)) { g.destroy(); this.enemyG.delete(id); }
 
-    // Crystal.
-    this.crystalG.clear();
-    drawCrystal(this.crystalG, w.crystal.x, w.crystal.y, w.crystal.active, time);
-    this.crystalG.setDepth(w.crystal.y + 12);
-
     // Health bars for anything that has been hit.
     const g = this.fx;
     g.clear();
     for (const e of w.enemies) {
-      if (e.hp >= e.maxHp) continue;
-      const y = e.y - (e.kind === 'plant' ? 74 : w.isAirborne(e) ? 70 : 48);
-      g.fillStyle(0x1b1b2f, 0.7); g.fillRoundedRect(e.x - 18, y, 36, 6, 3);
-      g.fillStyle(0xff6b6b, 1); g.fillRoundedRect(e.x - 17, y + 1, 34 * (e.hp / e.maxHp), 4, 2);
+      if (e.hp >= e.maxHp || !inView(e)) continue;
+      const wide = e.kind === 'boss' ? 90 : 36;
+      const y = e.y - (e.kind === 'boss' ? 104 : e.kind === 'plant' ? 74 : w.isAirborne(e) ? 70 : 48);
+      g.fillStyle(0x1b1b2f, 0.7); g.fillRoundedRect(e.x - wide / 2, y, wide, 6, 3);
+      g.fillStyle(0xff6b6b, 1); g.fillRoundedRect(e.x - wide / 2 + 1, y + 1, (wide - 2) * (e.hp / e.maxHp), 4, 2);
     }
     for (const r of this.rings) {
       const p = 1 - r.life / r.max;
@@ -377,6 +409,7 @@ export class PlayScene extends Phaser.Scene {
   private drawEnemy(g: G, e: Enemy, time: number) {
     if (e.kind === 'beetle') drawBeetle(g, e, time);
     else if (e.kind === 'plant') drawPlant(g, e, time);
+    else if (e.kind === 'boss') drawBoss(g, e, time);
     else drawWasp(g, e, time);
   }
 }

@@ -240,8 +240,9 @@ Phase 1 is a web app that can be added to the home screen, like Shanghai. Phase 
 
 Each step ends with something you can play on your phone.
 
-1. **Feel prototype.** One hand-built jungle room, both animals, touch controls, three enemy types, basic computer partner. Goal: decide whether moving and fighting feel good before building anything else.
+1. **Feel prototype.** *(Built.)* One hand-built jungle room, both animals, touch controls, three enemy types, basic computer partner. Goal: decide whether moving and fighting feel good before building anything else.
 2. **Generator and one mission.** Lock-and-key generator, checker, jungle templates, five-level mission, objectives, difficulty budget. Solo with the computer partner.
+   *(Built, waiting for play-testing.)* What is in: levels of 5 to 8 rooms on a 4 by 3 grid; four locks (boulders and vines for the T-Rex, a moat with a crystal for the Unicorn, a pair of pressure plates for both); fight rooms that shut their doors once both animals are inside; three objectives (defeat everything, find the eggs, light the beacons) plus the Beetle King boss on Level 5; a checker that throws away any level the pair cannot finish or one animal could finish alone; a level-cleared screen with up to three stars; the mission is remembered on the phone so it can be continued. Two things are stand-ins until step 4: an animal that runs out of lives sits out for 10 seconds and comes back with 2 hearts (the ghost helper and rescue shrine replace this), and stars are shown but not yet spent on anything. Target times and enemy numbers are first guesses to be tuned from play-testing.
 3. **Online co-op.** Room codes, host/guest sync, pings and emotes, reconnect with computer takeover.
 4. **Lives, ghost, shrine, progression, accounts.** Stars, gems, upgrade trees, Firebase save and Google link, record screen.
 5. **Snow and Volcano, bosses, sound, polish.** Tiers, difficulty settings, tutorial level.

@@ -1,19 +1,97 @@
-// What the game screen and the buttons-and-hearts layer both need to know.
+// What the game screen and the buttons-and-hearts layer both need to know,
+// plus where the player is in the current mission (five levels in a row).
 
+import { Level, generateLevel } from './sim/level';
 import { HeroKind, Input, World, noInput } from './sim/world';
 
+export const LEVELS_PER_MISSION = 5;
+const SAVE_KEY = 'trex-unicorn-mission-v1';
+
+export interface Mission {
+  /** The number every level of this mission is built from. Same number, same levels. */
+  seed: number;
+  /** Which level is being played, 1 to 5. */
+  index: number;
+  kind: HeroKind;
+  /** Stars earned on each finished level. */
+  stars: number[];
+}
+
+function build(m: Mission): Level { return generateLevel(m.seed, m.index); }
+
+const firstMission: Mission = { seed: 1, index: 1, kind: 'trex', stars: [] };
+
 export const session = {
-  world: new World(),
+  mission: firstMission,
+  world: new World(build(firstMission)),
   /** 0 = the player is the T-Rex, 1 = the player is the Unicorn. */
   player: 0,
   input: noInput() as Input,
   /** True once someone has touched the screen, so the on-screen stick is shown. */
   touch: false,
+  /** A short message shown large in the middle of the screen. */
+  banner: { text: '', t: 0 },
+  /** For testing: the computer plays both animals (add ?auto=1 to the address). */
+  auto: false,
   onEnd: (_won: boolean) => {},
 };
 
-export function newRound(kind: HeroKind) {
-  session.world = new World();
-  session.player = kind === 'trex' ? 0 : 1;
+export function say(text: string, seconds = 2.6) { session.banner = { text, t: seconds }; }
+
+/** Start (or restart) the level the mission is on. */
+export function startLevel() {
+  const m = session.mission;
+  session.world = new World(build(m));
+  session.player = m.kind === 'trex' ? 0 : 1;
   session.input = noInput();
+  say(`Level ${m.index} of ${LEVELS_PER_MISSION}\n${objectiveText(session.world)}`, 3.5);
 }
+
+export function newMission(kind: HeroKind, seed = Math.floor(Math.random() * 1e9) + 1, index = 1) {
+  session.mission = { seed, index, kind, stars: [] };
+  save();
+  startLevel();
+}
+
+/** One line saying what this level asks for. */
+export function objectiveText(w: World): string {
+  const p = w.progress();
+  switch (w.level.objective) {
+    case 'eggs': return `Find the ${p.need} lost eggs`;
+    case 'beacons': return `Light the ${p.need} beacons`;
+    case 'boss': return 'Beat the Beetle King';
+    default: return 'Defeat every enemy';
+  }
+}
+
+/** Stars for a finished level: one for finishing, one if nobody ran out of lives, one for beating the target time. */
+export function starsFor(w: World): number {
+  return 1 + (w.heroes.some((h) => h.wentOut) ? 0 : 1) + (w.time <= w.level.par ? 1 : 0);
+}
+
+/** Record a win and move on. Returns false when that was the last level. */
+export function levelWon(stars: number): boolean {
+  const m = session.mission;
+  m.stars[m.index - 1] = stars;
+  if (m.index >= LEVELS_PER_MISSION) { clearSave(); return false; }
+  m.index++;
+  save();
+  return true;
+}
+
+// ---- Remembering the mission on this phone, so it can be picked up later ----
+
+function save() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(session.mission)); } catch { /* storage is not always allowed */ }
+}
+function clearSave() {
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+}
+export function savedMission(): Mission | null {
+  try {
+    const m = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') as Mission | null;
+    if (m && m.seed > 0 && m.index >= 1 && m.index <= LEVELS_PER_MISSION && Array.isArray(m.stars)) return m;
+  } catch { /* ignore */ }
+  return null;
+}
+export function resumeMission(m: Mission) { session.mission = m; startLevel(); }

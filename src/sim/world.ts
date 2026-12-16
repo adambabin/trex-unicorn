@@ -1,42 +1,12 @@
-// The game rules for one room. Nothing in this file knows about the screen:
+// The game rules for one level. Nothing in this file knows about the screen:
 // it only moves numbers around. That lets the tests (and later, the host's
 // phone in online play) run the game without drawing anything.
 
-export const TILE = 48;
+import { EnemyKind, Level, MoveMode, T, TILE, roomAt, solidTile } from './level';
 
-// The hand-built jungle room. Each character is one square:
-//   # trees (wall)     . grass          ~ river
-//   = where the log bridge appears     B boulder       C crystal
-//   T / U where the T-Rex / Unicorn start
-//   b beetle   p snapping plant   w wasp
-export const ROOM = [
-  '##########################',
-  '#.........~~......#......#',
-  '#..p......~~..w...#...p..#',
-  '#.........~~......#......#',
-  '#.....b...~~...C..#..b...#',
-  '#.........~~......#......#',
-  '#.........~~......B....w.#',
-  '#.T.......==......B......#',
-  '#.U.......~~......B....w.#',
-  '#.........~~......#......#',
-  '#.....b...~~...p..#..b...#',
-  '#.........~~......#......#',
-  '#..p......~~..w...#...p..#',
-  '#.........~~......#......#',
-  '##########################',
-];
-
-export const COLS = ROOM[0].length;
-export const ROWS = ROOM.length;
-export const ROOM_W = COLS * TILE;
-export const ROOM_H = ROWS * TILE;
-
-export enum T { Floor, Wall, Water, Bridge, Boulder, Crystal }
-
+export { T, TILE } from './level';
+export type { EnemyKind, MoveMode } from './level';
 export type HeroKind = 'trex' | 'unicorn';
-export type EnemyKind = 'beetle' | 'plant' | 'wasp';
-export type MoveMode = 'ground' | 'fly';
 
 /** What a player (or the computer partner) wants to do this moment. */
 export interface Input {
@@ -63,12 +33,22 @@ export const TUNE = {
   },
   lives: 3,
   respawnTime: 3,
+  // Until the ghost helper exists (step 4 of the plan), an animal with no lives
+  // left sits out for this long and then comes back with a little health.
+  outTime: 10, outHearts: 2,
   hurtInvulnerable: 1.0,
   groundedTime: 3.5, // how long a wasp stays on the floor after the horn hits it
   beetle: { hp: 10, speed: 68, radius: 20, windup: 0.45, recover: 0.75, reach: 58 },
   plant: { hp: 8, radius: 20, trigger: 95, biteRadius: 102, windup: 0.6, recover: 1.3 },
   wasp: { hp: 5, speed: 120, radius: 14, standOff: 150, windup: 0.5, dashSpeed: 430, dashTime: 0.45, recover: 1.2 },
+  boss: {
+    hp: 70, speed: 55, radius: 40, shellTime: 6, chipDamage: 1,
+    slamTrigger: 120, slamRadius: 140, slamWindup: 0.75,
+    chargeWindup: 0.8, chargeSpeed: 380, chargeTime: 0.9, recover: 1.1,
+    summonEvery: 12, summonMax: 2,
+  },
   wakeDistance: 190,
+  plateRadius: 26, eggRadius: 34, exitRadius: 62, beaconRadius: 26,
 };
 
 export interface Hero {
@@ -76,7 +56,7 @@ export interface Hero {
   x: number; y: number; r: number;
   fx: number; fy: number; // facing, length 1
   hp: number; maxHp: number; lives: number;
-  state: 'alive' | 'dead' | 'out'; // dead = waiting to come back, out = no lives left
+  state: 'alive' | 'dead' | 'out'; // dead = coming back soon, out = no lives left (longer wait)
   respawn: number;
   inv: number; // seconds of invulnerability left
   hurt: number; // flash timer
@@ -84,39 +64,54 @@ export interface Hero {
   spCd: number; spAnim: number; spPending: number;
   flying: boolean; flyFor: number; stamina: number; // stamina 0..1
   safeX: number; safeY: number; // last spot on solid ground
-  startX: number; startY: number;
   moving: boolean;
+  wentOut: boolean; // ran out of lives at some point this level
 }
 
 export interface Enemy {
   id: number;
   kind: EnemyKind;
+  room: number;
   x: number; y: number; r: number;
   hp: number; maxHp: number;
   armoured: boolean; cracked: boolean;
+  shell: number; // boss: seconds until the cracked shell hardens again
   grounded: number; // wasps: seconds left on the floor
   stun: number;
   awake: boolean;
   state: 'idle' | 'chase' | 'windup' | 'strike' | 'recover';
+  move: 'bite' | 'slam' | 'charge'; // which attack is being wound up
   t: number; // timer for the current state
   dx: number; dy: number; // strike direction
   hitDone: boolean;
   fx: number; // -1 or 1, which way it looks
   hurt: number;
   vx: number; vy: number; // knockback
+  summon: number;
 }
 
 export type GameEvent =
-  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose'; x: number; y: number }
+  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
   | { type: 'heroHurt' | 'heroDown' | 'heroBack'; x: number; y: number; hero: number };
 
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 export class World {
-  tiles = new Uint8Array(COLS * ROWS);
-  bridgeDown = false;
-  crystal = { x: 0, y: 0, active: false };
+  readonly level: Level;
+  readonly cols: number;
+  readonly rows: number;
+  tiles: Uint8Array;
+  opened: boolean[];
+  crystals: { x: number; y: number; lock: number; active: boolean }[];
+  plates: { x: number; y: number; heavy: boolean; lock: number; down: boolean }[];
+  eggs: { x: number; y: number; taken: boolean }[];
+  beacons: { x: number; y: number; kind: 'stomp' | 'jab'; lit: boolean }[];
+  arenas: ('idle' | 'locked' | 'done')[];
+  seen: boolean[]; // rooms a hero has been in, for the map
+  exitOpen = false;
+  /** Doorway squares each fight room has shut, so exactly those are reopened afterwards. */
+  private arenaGates = new Map<number, number[]>();
   heroes: Hero[] = [];
   enemies: Enemy[] = [];
   events: GameEvent[] = [];
@@ -128,25 +123,19 @@ export class World {
   private navCache = new Map<string, Int16Array>();
   private navAge = 0;
 
-  constructor() {
-    let tStart = { x: 0, y: 0 }, uStart = { x: 0, y: 0 };
-    for (let ty = 0; ty < ROWS; ty++) {
-      for (let tx = 0; tx < COLS; tx++) {
-        const c = ROOM[ty][tx];
-        const cx = (tx + 0.5) * TILE, cy = (ty + 0.5) * TILE;
-        let t = T.Floor;
-        if (c === '#') t = T.Wall;
-        else if (c === '~') t = T.Water;
-        else if (c === '=') t = T.Bridge;
-        else if (c === 'B') t = T.Boulder;
-        else if (c === 'C') { t = T.Crystal; this.crystal.x = cx; this.crystal.y = cy; }
-        else if (c === 'T') tStart = { x: cx, y: cy };
-        else if (c === 'U') uStart = { x: cx, y: cy };
-        else if (c === 'b' || c === 'p' || c === 'w') this.spawn(c === 'b' ? 'beetle' : c === 'p' ? 'plant' : 'wasp', cx, cy);
-        this.tiles[ty * COLS + tx] = t;
-      }
-    }
-    this.heroes = [this.makeHero('trex', tStart.x, tStart.y), this.makeHero('unicorn', uStart.x, uStart.y)];
+  constructor(level: Level) {
+    this.level = level;
+    this.cols = level.w; this.rows = level.h;
+    this.tiles = level.tiles.slice();
+    this.opened = level.locks.map(() => false);
+    this.crystals = level.crystals.map((c) => ({ ...c, active: false }));
+    this.plates = level.plates.map((p) => ({ ...p, down: false }));
+    this.eggs = level.eggs.map((e) => ({ ...e, taken: false }));
+    this.beacons = level.beacons.map((b) => ({ ...b, lit: false }));
+    this.arenas = level.rooms.map(() => 'idle');
+    this.seen = level.rooms.map(() => false);
+    for (const s of level.spawns) this.spawn(s.kind, s.x, s.y, s.room);
+    this.heroes = [this.makeHero('trex', level.start[0].x, level.start[0].y), this.makeHero('unicorn', level.start[1].x, level.start[1].y)];
   }
 
   private makeHero(kind: HeroKind, x: number, y: number): Hero {
@@ -155,43 +144,61 @@ export class World {
       kind, x, y, r: k.radius, fx: 1, fy: 0, hp: k.hearts, maxHp: k.hearts, lives: TUNE.lives,
       state: 'alive', respawn: 0, inv: 0, hurt: 0, atkCd: 0, atkAnim: 0, pending: -1,
       spCd: 0, spAnim: 0, spPending: -1, flying: false, flyFor: 0, stamina: 1,
-      safeX: x, safeY: y, startX: x, startY: y, moving: false,
+      safeX: x, safeY: y, moving: false, wentOut: false,
     };
   }
 
-  private spawn(kind: EnemyKind, x: number, y: number) {
+  private spawn(kind: EnemyKind, x: number, y: number, room: number): Enemy {
     const k = TUNE[kind];
-    this.enemies.push({
-      id: this.nextId++, kind, x, y, r: k.radius, hp: k.hp, maxHp: k.hp,
-      armoured: kind === 'beetle', cracked: false, grounded: 0, stun: 0, awake: false,
-      state: 'idle', t: 0, dx: 0, dy: 0, hitDone: false, fx: -1, hurt: 0, vx: 0, vy: 0,
-    });
+    const hp = Math.round(k.hp * (kind === 'boss' ? 1 + 0.3 * (this.level.tier - 1) : 1));
+    const e: Enemy = {
+      id: this.nextId++, kind, room, x, y, r: k.radius, hp, maxHp: hp,
+      armoured: kind === 'beetle' || kind === 'boss', cracked: false, shell: 0, grounded: 0, stun: 0, awake: false,
+      state: 'idle', move: 'bite', t: 0, dx: 0, dy: 0, hitDone: false, fx: -1, hurt: 0, vx: 0, vy: 0, summon: TUNE.boss.summonEvery * 0.5,
+    };
+    this.enemies.push(e);
+    return e;
   }
 
   // ---------- The map ----------
 
   tileAt(tx: number, ty: number): T {
-    if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return T.Wall;
-    return this.tiles[ty * COLS + tx];
+    if (tx < 0 || ty < 0 || tx >= this.cols || ty >= this.rows) return T.Wall;
+    return this.tiles[ty * this.cols + tx];
   }
 
   /** Is this square blocked for someone walking (ground) or flying (fly)? */
-  solid(tx: number, ty: number, mode: MoveMode): boolean {
-    const t = this.tileAt(tx, ty);
-    if (t === T.Floor) return false;
-    if (t === T.Wall || t === T.Boulder || t === T.Crystal) return true;
-    if (t === T.Bridge) return mode === 'ground' && !this.bridgeDown;
-    return mode === 'ground'; // water
-  }
+  solid(tx: number, ty: number, mode: MoveMode): boolean { return solidTile(this.tileAt(tx, ty), mode); }
 
-  boulders(): { tx: number; ty: number }[] {
+  roomOf(p: { x: number; y: number }): number { return roomAt(this.level, p.x, p.y); }
+
+  /** Centres of all squares of one kind (boulders, vines...). */
+  squares(kind: T): { x: number; y: number; i: number }[] {
     const out = [];
-    for (let i = 0; i < this.tiles.length; i++) if (this.tiles[i] === T.Boulder) out.push({ tx: i % COLS, ty: (i / COLS) | 0 });
+    for (let i = 0; i < this.tiles.length; i++) {
+      if (this.tiles[i] === kind) out.push({ x: ((i % this.cols) + 0.5) * TILE, y: (Math.floor(i / this.cols) + 0.5) * TILE, i });
+    }
     return out;
   }
 
   /** Could a walker of this size stand here? */
   canStand(x: number, y: number, r: number): boolean { return !this.blocked(x, y, r, 'ground'); }
+
+  /**
+   * Where a flyer of this size would end up if it landed here, or null if it would fall in.
+   * The middle of the body has to be over ground; the rest is nudged onto it.
+   */
+  footing(x: number, y: number, r: number): { x: number; y: number } | null {
+    if (!this.blocked(x, y, r, 'ground')) return { x, y };
+    if (this.blocked(x, y, r * 0.35, 'ground')) return null;
+    for (let d = 4; d <= r + 4; d += 4) {
+      for (let a = 0; a < 8; a++) {
+        const nx = x + Math.cos((a * Math.PI) / 4) * d, ny = y + Math.sin((a * Math.PI) / 4) * d;
+        if (!this.blocked(nx, ny, r, 'ground')) return { x: nx, y: ny };
+      }
+    }
+    return null;
+  }
 
   private blocked(x: number, y: number, r: number, mode: MoveMode): boolean {
     const x0 = Math.floor((x - r) / TILE), x1 = Math.floor((x + r) / TILE);
@@ -209,8 +216,25 @@ export class World {
 
   /** Move a round body, sliding along anything it cannot pass. */
   move(e: { x: number; y: number; r: number }, dx: number, dy: number, mode: MoveMode) {
-    if (dx && !this.blocked(e.x + dx, e.y, e.r, mode)) e.x += dx;
-    if (dy && !this.blocked(e.x, e.y + dy, e.r, mode)) e.y += dy;
+    let stuckX = false, stuckY = false;
+    if (dx) { if (!this.blocked(e.x + dx, e.y, e.r, mode)) e.x += dx; else stuckX = true; }
+    if (dy) { if (!this.blocked(e.x, e.y + dy, e.r, mode)) e.y += dy; else stuckY = true; }
+    // Clipping the corner of a doorway while heading straight at it: slip sideways round the corner.
+    if (stuckX && Math.abs(dy) < Math.abs(dx) * 0.5) this.slip(e, dx, 0, mode);
+    else if (stuckY && Math.abs(dx) < Math.abs(dy) * 0.5) this.slip(e, 0, dy, mode);
+  }
+
+  private slip(e: { x: number; y: number; r: number }, dx: number, dy: number, mode: MoveMode) {
+    const step = Math.abs(dx || dy);
+    for (let k = 4; k <= e.r + 4; k += 4) {
+      for (const s of [1, -1]) {
+        const ox = dy ? s * k : 0, oy = dx ? s * k : 0;
+        if (this.blocked(e.x + ox + dx, e.y + oy + dy, e.r, mode)) continue;
+        const nx = e.x + (dy ? s * step : 0), ny = e.y + (dx ? s * step : 0);
+        if (!this.blocked(nx, ny, e.r, mode)) { e.x = nx; e.y = ny; }
+        return;
+      }
+    }
   }
 
   /** Can you go in a straight line between two points? */
@@ -232,40 +256,45 @@ export class World {
     const key = `${tx},${ty},${mode}`;
     let f = this.navCache.get(key);
     if (f) return f;
-    f = new Int16Array(COLS * ROWS).fill(-1);
-    const q = [ty * COLS + tx];
+    const C = this.cols;
+    f = new Int16Array(C * this.rows).fill(-1);
+    if (tx < 0 || ty < 0 || tx >= C || ty >= this.rows) return f;
+    const q = [ty * C + tx];
     f[q[0]] = 0;
     for (let h = 0; h < q.length; h++) {
-      const i = q[h], cx = i % COLS, cy = (i / COLS) | 0;
+      const i = q[h], cx = i % C, cy = (i / C) | 0;
       for (const [ox, oy] of DIRS8) {
-        const nx = cx + ox, ny = cy + oy, ni = ny * COLS + nx;
+        const nx = cx + ox, ny = cy + oy, ni = ny * C + nx;
         if (this.solid(nx, ny, mode) || f[ni] >= 0) continue;
         if (ox && oy && (this.solid(cx + ox, cy, mode) || this.solid(cx, cy + oy, mode))) continue; // no cutting corners
         f[ni] = f[i] + 1;
         q.push(ni);
       }
     }
+    if (this.navCache.size > 300) this.navCache.clear();
     this.navCache.set(key, f);
     return f;
   }
 
   /** Steps from a point to a target square, or -1 if there is no way. */
   stepsTo(x: number, y: number, tx: number, ty: number, mode: MoveMode): number {
-    return this.flow(tx, ty, mode)[Math.floor(y / TILE) * COLS + Math.floor(x / TILE)];
+    const cx = Math.floor(x / TILE), cy = Math.floor(y / TILE);
+    if (cx < 0 || cy < 0 || cx >= this.cols || cy >= this.rows) return -1;
+    return this.flow(tx, ty, mode)[cy * this.cols + cx];
   }
 
   /** Which way to head to reach a point. Returns null if there is no route. */
   steer(x: number, y: number, gx: number, gy: number, mode: MoveMode): { x: number; y: number } | null {
-    if (this.clearLine(x, y, gx, gy, mode)) return norm(gx - x, gy - y);
-    const gtx = Math.floor(gx / TILE), gty = Math.floor(gy / TILE);
-    const f = this.flow(gtx, gty, mode);
+    if (Math.hypot(gx - x, gy - y) < 400 && this.clearLine(x, y, gx, gy, mode)) return norm(gx - x, gy - y);
+    const C = this.cols;
+    const f = this.flow(Math.floor(gx / TILE), Math.floor(gy / TILE), mode);
     const cx = Math.floor(x / TILE), cy = Math.floor(y / TILE);
-    const here = f[cy * COLS + cx];
+    const here = f[cy * C + cx];
     if (here < 0) return null;
     let best = here, bx = cx, by = cy;
     for (const [ox, oy] of DIRS8) {
       const nx = cx + ox, ny = cy + oy;
-      const v = f[ny * COLS + nx];
+      const v = f[ny * C + nx];
       if (v < 0 || v >= best) continue;
       if (ox && oy && (this.solid(cx + ox, cy, mode) || this.solid(cx, cy + oy, mode))) continue;
       best = v; bx = nx; by = ny;
@@ -274,6 +303,32 @@ export class World {
   }
 
   private mapChanged() { this.navCache.clear(); }
+
+  /** Open a lock for good: its boulders, vines, gate or bridge squares become passable. */
+  private openLock(id: number) {
+    if (id < 0 || this.opened[id]) return;
+    this.opened[id] = true;
+    // A doorway of a fight room that is shut right now stays shut until the fight is over.
+    const held = new Set<number>();
+    for (const r of this.level.rooms) if (this.arenas[r.id] === 'locked') r.doors.forEach((i) => held.add(i));
+    for (let i = 0; i < this.tiles.length; i++) {
+      if (this.level.tag[i] !== id || held.has(i)) continue;
+      this.tiles[i] = this.tiles[i] === T.Bridge ? T.Planks : T.Floor;
+    }
+    this.mapChanged();
+  }
+
+  // ---------- What the level asks for ----------
+
+  /** e.g. { done: 2, need: 4 } eggs. For "clear" it counts enemies. */
+  progress(): { done: number; need: number } {
+    const o = this.level.objective;
+    if (o === 'eggs') return { done: this.eggs.filter((e) => e.taken).length, need: this.eggs.length };
+    if (o === 'beacons') return { done: this.beacons.filter((b) => b.lit).length, need: this.beacons.length };
+    if (o === 'boss') return { done: this.enemies.some((e) => e.kind === 'boss') ? 0 : 1, need: 1 };
+    const total = this.level.spawns.length;
+    return { done: total - Math.min(total, this.enemies.length), need: total };
+  }
 
   // ---------- One tick of the game ----------
 
@@ -286,16 +341,81 @@ export class World {
     if (this.pingT > 0) this.pingT -= dt;
 
     this.heroes.forEach((h, i) => this.updateHero(h, i, inputs[i] ?? noInput(), dt));
-    for (const e of this.enemies) this.updateEnemy(e, dt);
+    for (const e of this.enemies.slice()) this.updateEnemy(e, dt);
     this.separate();
     this.enemies = this.enemies.filter((e) => e.hp > 0);
+    this.updateRooms();
+    this.updateObjects();
 
-    if (this.enemies.length === 0) {
-      this.status = 'won';
-      this.events.push({ type: 'win', x: 0, y: 0 });
-    } else if (this.heroes.every((h) => h.state === 'out')) {
+    if (this.heroes.every((h) => h.state === 'out')) {
       this.status = 'lost';
       this.events.push({ type: 'lose', x: 0, y: 0 });
+    }
+  }
+
+  /** Fight rooms shut their doors once everyone is inside, and open when the room is clear. */
+  private updateRooms() {
+    const alive = this.heroes.filter((h) => h.state === 'alive');
+    for (const h of alive) { const r = this.roomOf(h); if (r >= 0) this.seen[r] = true; }
+    for (const room of this.level.rooms) {
+      if (!room.arena || this.arenas[room.id] === 'done') continue;
+      const left = this.enemies.filter((e) => e.room === room.id);
+      if (this.arenas[room.id] === 'idle') {
+        if (!left.length) { this.arenas[room.id] = 'done'; continue; }
+        const inside = (h: Hero) => {
+          const px = h.x / TILE - room.x0, py = h.y / TILE - room.y0;
+          return px > 0.6 && py > 0.6 && px < 14.4 && py < 10.4;
+        };
+        if (!alive.length || !alive.every(inside)) continue;
+        this.arenas[room.id] = 'locked';
+        const shut: number[] = [];
+        for (const i of room.doors) if (this.tiles[i] === T.Floor) { this.tiles[i] = T.Gate; shut.push(i); }
+        this.arenaGates.set(room.id, shut);
+        for (const e of left) e.awake = true;
+        this.mapChanged();
+        this.events.push({ type: 'arenaLock', x: (room.x0 + 7.5) * TILE, y: (room.y0 + 5.5) * TILE });
+      } else if (!left.length) {
+        this.arenas[room.id] = 'done';
+        // Reopen the gates this room shut (not a plate gate that is still waiting for its plates),
+        // and anything whose lock was opened while the fight was on.
+        for (const i of this.arenaGates.get(room.id) ?? []) this.tiles[i] = T.Floor;
+        for (const i of room.doors) {
+          const tag = this.level.tag[i];
+          if (tag >= 0 && this.opened[tag] && this.tiles[i] !== T.Planks) this.tiles[i] = this.tiles[i] === T.Bridge ? T.Planks : T.Floor;
+        }
+        this.mapChanged();
+        this.events.push({ type: 'arenaClear', x: (room.x0 + 7.5) * TILE, y: (room.y0 + 5.5) * TILE });
+      }
+    }
+  }
+
+  private updateObjects() {
+    const alive = this.heroes.filter((h) => h.state === 'alive');
+    // Pressure plates: the heavy one needs the T-Rex's weight, the small one any animal standing on it.
+    for (const p of this.plates) {
+      p.down = alive.some((h) => !h.flying && (!p.heavy || h.kind === 'trex') && Math.hypot(h.x - p.x, h.y - p.y) < TUNE.plateRadius);
+    }
+    this.level.locks.forEach((l) => {
+      if (l.type !== 'plates' || this.opened[l.id]) return;
+      const mine = this.plates.filter((p) => p.lock === l.id);
+      if (!mine.every((p) => p.down)) return;
+      this.openLock(l.id);
+      this.events.push({ type: 'gate', x: mine[0].x, y: mine[0].y });
+    });
+    for (const e of this.eggs) {
+      if (e.taken || !alive.some((h) => Math.hypot(h.x - e.x, h.y - e.y) < TUNE.eggRadius)) continue;
+      e.taken = true;
+      this.events.push({ type: 'egg', x: e.x, y: e.y });
+    }
+    const p = this.progress();
+    if (!this.exitOpen && p.done >= p.need) {
+      this.exitOpen = true;
+      this.events.push({ type: 'exitOpen', x: this.level.exit.x, y: this.level.exit.y });
+    }
+    // The level ends when the exit is open and everyone still standing is on it.
+    if (this.exitOpen && alive.length && alive.every((h) => !h.flying && Math.hypot(h.x - this.level.exit.x, h.y - this.level.exit.y) < TUNE.exitRadius)) {
+      this.status = 'won';
+      this.events.push({ type: 'win', x: this.level.exit.x, y: this.level.exit.y });
     }
   }
 
@@ -309,12 +429,11 @@ export class World {
     h.atkAnim = Math.max(0, h.atkAnim - dt);
     h.spAnim = Math.max(0, h.spAnim - dt);
 
-    if (h.state === 'dead') {
+    if (h.state !== 'alive') {
       h.respawn -= dt;
-      if (h.respawn <= 0) this.reviveHero(h, idx);
+      if (h.respawn <= 0 && this.heroes.some((o) => o.state !== 'out' || o === h)) this.reviveHero(h, idx);
       return;
     }
-    if (h.state === 'out') return;
 
     if (inp.ping && this.pingT <= 0) {
       this.pingT = 3;
@@ -344,7 +463,7 @@ export class World {
     if (inp.special && h.spCd <= 0 && h.spPending < 0 && h.pending < 0) {
       h.spCd = k.stompCooldown; h.spAnim = k.stompWindup + 0.25; h.spPending = k.stompWindup;
     } else if (inp.attack && h.atkCd <= 0 && h.spPending < 0) {
-      this.aimAssist(h, k.chompReach * 1.35, (e) => !this.isAirborne(e));
+      if (!this.aimAssist(h, k.chompReach * 1.35, (e) => !this.isAirborne(e))) this.faceNearest(h, this.squares(T.Vine), k.chompReach + 30);
       h.atkCd = k.chompCooldown; h.atkAnim = 0.24; h.pending = k.chompWindup;
     }
 
@@ -354,13 +473,27 @@ export class World {
     if (h.pending >= 0 && (h.pending -= dt) < 0) {
       h.pending = -1;
       this.events.push({ type: 'chomp', x: h.x + h.fx * 40, y: h.y + h.fy * 40 });
+      const inBite = (x: number, y: number, r: number) => {
+        const dx = x - h.x, dy = y - h.y, d = Math.hypot(dx, dy);
+        return d <= k.chompReach + r && (d < 1 || Math.acos(clamp((dx * h.fx + dy * h.fy) / d, -1, 1)) <= k.chompArc);
+      };
       for (const e of this.enemies) {
-        const dx = e.x - h.x, dy = e.y - h.y, d = Math.hypot(dx, dy);
-        if (d > k.chompReach + e.r) continue;
-        if (d > 1 && Math.acos(clamp((dx * h.fx + dy * h.fy) / d, -1, 1)) > k.chompArc) continue;
+        if (!inBite(e.x, e.y, e.r)) continue;
         if (this.isAirborne(e)) { this.events.push({ type: 'miss', x: e.x, y: e.y - 30 }); continue; }
-        this.damage(e, k.chompDamage, h.fx, h.fy, 200);
+        // The boss's shell shrugs off most of a bite until it has been cracked.
+        const dmg = e.kind === 'boss' && !e.cracked ? TUNE.boss.chipDamage : k.chompDamage;
+        if (e.kind === 'boss' && !e.cracked) this.events.push({ type: 'clink', x: e.x, y: e.y - 40 });
+        this.damage(e, dmg, h.fx, h.fy, 200);
       }
+      // Chewing through vines.
+      let chewed = false;
+      for (const v of this.squares(T.Vine)) {
+        if (!inBite(v.x, v.y, TILE * 0.45)) continue;
+        this.tiles[v.i] = T.Floor; chewed = true;
+        this.events.push({ type: 'vine', x: v.x, y: v.y });
+        this.lockMaybeOpen(this.level.tag[v.i]);
+      }
+      if (chewed) this.mapChanged();
     }
 
     if (h.spPending >= 0 && (h.spPending -= dt) < 0) {
@@ -369,21 +502,37 @@ export class World {
       for (const e of this.enemies) {
         const dx = e.x - h.x, dy = e.y - h.y, d = Math.hypot(dx, dy);
         if (d > k.stompRadius + e.r || this.isAirborne(e)) continue;
-        if (e.armoured && !e.cracked) { e.cracked = true; this.events.push({ type: 'crack', x: e.x, y: e.y }); }
-        e.stun = Math.max(e.stun, k.stompStun);
+        if (e.armoured && !e.cracked) {
+          e.cracked = true; e.shell = TUNE.boss.shellTime;
+          this.events.push({ type: 'crack', x: e.x, y: e.y });
+        }
+        e.stun = Math.max(e.stun, e.kind === 'boss' ? 0.5 : k.stompStun);
         const n = norm(dx, dy);
         this.damage(e, k.stompDamage, n.x, n.y, 260);
       }
       let broke = false;
-      for (const b of this.boulders()) {
-        const bx = (b.tx + 0.5) * TILE, by = (b.ty + 0.5) * TILE;
-        if (Math.hypot(bx - h.x, by - h.y) > k.stompRadius + TILE * 0.4) continue;
-        this.tiles[b.ty * COLS + b.tx] = T.Floor;
-        this.events.push({ type: 'boulder', x: bx, y: by });
-        broke = true;
+      for (const b of this.squares(T.Boulder)) {
+        if (Math.hypot(b.x - h.x, b.y - h.y) > k.stompRadius + TILE * 0.4) continue;
+        this.tiles[b.i] = T.Floor; broke = true;
+        this.events.push({ type: 'boulder', x: b.x, y: b.y });
+        this.lockMaybeOpen(this.level.tag[b.i]);
       }
       if (broke) this.mapChanged();
+      for (const b of this.beacons) {
+        if (b.lit || b.kind !== 'stomp' || Math.hypot(b.x - h.x, b.y - h.y) > k.stompRadius) continue;
+        b.lit = true;
+        this.events.push({ type: 'beacon', x: b.x, y: b.y });
+      }
     }
+  }
+
+  /** A boulder or vine lock counts as open once none of its squares are left. */
+  private lockMaybeOpen(id: number) {
+    if (id < 0 || this.opened[id]) return;
+    for (let i = 0; i < this.tiles.length; i++) {
+      if (this.level.tag[i] === id && (this.tiles[i] === T.Boulder || this.tiles[i] === T.Vine)) return;
+    }
+    this.opened[id] = true;
   }
 
   private updateUnicorn(h: Hero, inp: Input, mx: number, my: number, dt: number) {
@@ -401,10 +550,8 @@ export class World {
     }
 
     if (!h.flying && inp.attack && h.atkCd <= 0) {
-      const sees = this.aimAssist(h, k.jabReach * 1.2, (e) => !(e.armoured && !e.cracked));
-      if (!sees && !this.crystal.active) {
-        const d = Math.hypot(this.crystal.x - h.x, this.crystal.y - h.y);
-        if (d < k.jabReach * 1.3) { const n = norm(this.crystal.x - h.x, this.crystal.y - h.y); h.fx = n.x; h.fy = n.y; }
+      if (!this.aimAssist(h, k.jabReach * 1.2, (e) => !(e.armoured && !e.cracked))) {
+        this.faceNearest(h, [...this.crystals.filter((c) => !c.active), ...this.beacons.filter((b) => !b.lit && b.kind === 'jab')], k.jabReach * 1.3);
       }
       h.atkCd = k.jabCooldown; h.atkAnim = 0.16; h.pending = 0.04;
     }
@@ -427,11 +574,16 @@ export class World {
         if (e.kind === 'wasp' && e.grounded <= 0) this.ground(e);
         this.damage(e, k.jabDamage, h.fx, h.fy, 150);
       }
-      if (!this.crystal.active && inLine(this.crystal.x, this.crystal.y, TILE * 0.4)) {
-        this.crystal.active = true;
-        this.bridgeDown = true;
-        this.mapChanged();
-        this.events.push({ type: 'bridge', x: this.crystal.x, y: this.crystal.y });
+      for (const c of this.crystals) {
+        if (c.active || !inLine(c.x, c.y, TILE * 0.4)) continue;
+        c.active = true;
+        this.openLock(c.lock);
+        this.events.push({ type: 'bridge', x: c.x, y: c.y });
+      }
+      for (const b of this.beacons) {
+        if (b.lit || b.kind !== 'jab' || !inLine(b.x, b.y, TILE * 0.4)) continue;
+        b.lit = true;
+        this.events.push({ type: 'beacon', x: b.x, y: b.y });
       }
     }
   }
@@ -440,6 +592,9 @@ export class World {
   private land(h: Hero) {
     const k = TUNE.unicorn;
     h.flying = false;
+    // Be kind about landing near an edge: if the feet are over ground, shuffle fully onto it.
+    const foot = this.footing(h.x, h.y, h.r);
+    if (foot) { h.x = foot.x; h.y = foot.y; }
     if (this.blocked(h.x, h.y, h.r, 'ground')) {
       this.events.push({ type: 'splash', x: h.x, y: h.y });
       h.x = h.safeX; h.y = h.safeY;
@@ -472,6 +627,15 @@ export class World {
     return true;
   }
 
+  /** The same help for things that are not enemies: vines, crystals, beacons. */
+  private faceNearest(h: Hero, things: { x: number; y: number }[], range: number) {
+    let bd = range, best: { x: number; y: number } | null = null;
+    for (const t of things) { const d = Math.hypot(t.x - h.x, t.y - h.y); if (d < bd) { bd = d; best = t; } }
+    if (!best) return;
+    const n = norm(best.x - h.x, best.y - h.y);
+    h.fx = n.x; h.fy = n.y;
+  }
+
   hurtHero(h: Hero, dmg: number, fromX: number, fromY: number) {
     if (h.state !== 'alive' || h.inv > 0) return;
     const idx = this.heroes.indexOf(h);
@@ -482,17 +646,18 @@ export class World {
     this.move(h, n.x * 22, n.y * 22, h.flying ? 'fly' : 'ground');
     this.events.push({ type: 'heroHurt', x: h.x, y: h.y, hero: idx });
     if (h.hp > 0) return;
-    h.lives -= 1;
+    h.lives = Math.max(0, h.lives - 1);
     h.flying = false; h.pending = -1; h.spPending = -1;
     h.x = h.safeX; h.y = h.safeY;
     h.state = h.lives > 0 ? 'dead' : 'out';
-    h.respawn = TUNE.respawnTime;
+    if (h.state === 'out') h.wentOut = true;
+    h.respawn = h.lives > 0 ? TUNE.respawnTime : TUNE.outTime;
     this.events.push({ type: 'heroDown', x: h.x, y: h.y, hero: idx });
   }
 
   private reviveHero(h: Hero, idx: number) {
     const mate = this.heroes[1 - idx];
-    let x = h.startX, y = h.startY;
+    let x = h.safeX, y = h.safeY;
     if (mate.state === 'alive') {
       x = mate.safeX; y = mate.safeY;
       for (const [ox, oy] of DIRS8) {
@@ -501,7 +666,8 @@ export class World {
       }
     }
     h.x = x; h.y = y; h.safeX = x; h.safeY = y;
-    h.hp = h.maxHp; h.state = 'alive'; h.inv = 2; h.stamina = 1;
+    h.hp = h.state === 'out' ? Math.min(h.maxHp, TUNE.outHearts) : h.maxHp;
+    h.state = 'alive'; h.inv = 2; h.stamina = 1;
     this.events.push({ type: 'heroBack', x, y, hero: idx });
   }
 
@@ -520,15 +686,15 @@ export class World {
     e.hp -= dmg;
     e.hurt = 0.18;
     e.awake = true;
-    if (e.kind !== 'plant') { e.vx += nx * knock; e.vy += ny * knock; }
+    if (e.kind !== 'plant' && e.kind !== 'boss') { e.vx += nx * knock; e.vy += ny * knock; }
     this.events.push(e.hp > 0 ? { type: 'hit', x: e.x, y: e.y, kind: e.kind } : { type: 'enemyDead', x: e.x, y: e.y, kind: e.kind });
   }
 
-  /** The hero this enemy should go for: the nearest one it can actually hurt. */
+  /** The hero this enemy should go for: the nearest one in its room that it can actually hurt. */
   private targetFor(e: Enemy): Hero | null {
     let best: Hero | null = null, bd = Infinity;
     for (const h of this.heroes) {
-      if (h.state !== 'alive') continue;
+      if (h.state !== 'alive' || this.roomOf(h) !== e.room) continue;
       let d = Math.hypot(h.x - e.x, h.y - e.y);
       if (h.flying && e.kind !== 'wasp') d += 400; // ground enemies prefer someone they can reach
       if (d < bd) { bd = d; best = h; }
@@ -545,20 +711,36 @@ export class World {
       e.vx *= damp; e.vy *= damp;
       if (Math.abs(e.vx) + Math.abs(e.vy) < 5) { e.vx = 0; e.vy = 0; }
     }
-    if (e.grounded > 0) { e.grounded -= dt; return; }
-    if (e.stun > 0) { e.stun -= dt; if (e.state === 'windup') { e.state = 'recover'; e.t = 0.3; } return; }
+    if (e.kind === 'boss' && e.cracked && (e.shell -= dt) <= 0) {
+      e.cracked = false;
+      this.events.push({ type: 'shellBack', x: e.x, y: e.y });
+    }
+    if (e.grounded > 0) { e.grounded -= dt; this.leash(e); return; }
+    if (e.stun > 0) { e.stun -= dt; if (e.state === 'windup') { e.state = 'recover'; e.t = 0.3; } this.leash(e); return; }
 
     const target = this.targetFor(e);
-    if (!target) return;
-    const dx = target.x - e.x, dy = target.y - e.y, d = Math.hypot(dx, dy);
-    if (!e.awake) {
-      if (d < TUNE.wakeDistance) e.awake = true; else return;
+    if (target) {
+      const dx = target.x - e.x, dy = target.y - e.y, d = Math.hypot(dx, dy);
+      if (!e.awake && d < TUNE.wakeDistance) e.awake = true;
+      if (e.awake) {
+        if (e.kind !== 'plant' && Math.abs(dx) > 4 && e.state !== 'strike') e.fx = dx > 0 ? 1 : -1;
+        if (e.kind === 'beetle') this.beetle(e, target, d, dt);
+        else if (e.kind === 'plant') this.plant(e, dt);
+        else if (e.kind === 'wasp') this.wasp(e, target, dx, dy, d, dt);
+        else this.boss(e, target, dx, dy, d, dt);
+      }
+    } else if (e.state === 'windup' || e.state === 'strike') {
+      e.state = 'recover'; e.t = 0.3;
     }
-    if (e.kind !== 'plant' && Math.abs(dx) > 4) e.fx = dx > 0 ? 1 : -1;
+    this.leash(e);
+  }
 
-    if (e.kind === 'beetle') this.beetle(e, target, d, dt);
-    else if (e.kind === 'plant') this.plant(e, dt);
-    else this.wasp(e, target, dx, dy, d, dt);
+  /** Enemies stay in the room they belong to. */
+  private leash(e: Enemy) {
+    const room = this.level.rooms[e.room];
+    if (!room) return;
+    e.x = clamp(e.x, room.x0 * TILE + e.r, (room.x0 + 15) * TILE - e.r);
+    e.y = clamp(e.y, room.y0 * TILE + e.r, (room.y0 + 11) * TILE - e.r);
   }
 
   private beetle(e: Enemy, target: Hero, d: number, dt: number) {
@@ -576,7 +758,7 @@ export class World {
     if (e.state === 'recover') { if (e.t <= 0) e.state = 'chase'; return; }
     e.state = 'chase';
     if (!target.flying && d < e.r + target.r + 12) {
-      e.state = 'windup'; e.t = k.windup;
+      e.state = 'windup'; e.move = 'bite'; e.t = k.windup;
       this.events.push({ type: 'windup', x: e.x, y: e.y, kind: 'beetle' });
       return;
     }
@@ -599,7 +781,7 @@ export class World {
     const prey = near(k.trigger - 17)[0];
     if (prey) {
       e.fx = prey.x > e.x ? 1 : -1;
-      e.state = 'windup'; e.t = k.windup;
+      e.state = 'windup'; e.move = 'bite'; e.t = k.windup;
       this.events.push({ type: 'windup', x: e.x, y: e.y, kind: 'plant' });
     }
   }
@@ -628,14 +810,65 @@ export class World {
     const n = norm(dx, dy);
     const want = d - k.standOff;
     const side = e.id % 2 ? 1 : -1;
-    let vx = n.x * clamp(want / 40, -1, 1) + -n.y * 0.45 * side;
-    let vy = n.y * clamp(want / 40, -1, 1) + n.x * 0.45 * side;
+    const vx = n.x * clamp(want / 40, -1, 1) + -n.y * 0.45 * side;
+    const vy = n.y * clamp(want / 40, -1, 1) + n.x * 0.45 * side;
     this.move(e, vx * k.speed * dt, vy * k.speed * dt, 'fly');
     if (e.state === 'recover') { if (e.t <= 0) e.state = 'chase'; return; }
     e.state = 'chase';
     if (Math.abs(want) < 45 && this.clearLine(e.x, e.y, target.x, target.y, 'fly')) {
-      e.state = 'windup'; e.t = k.windup; e.dx = n.x; e.dy = n.y;
+      e.state = 'windup'; e.move = 'bite'; e.t = k.windup; e.dx = n.x; e.dy = n.y;
       this.events.push({ type: 'windup', x: e.x, y: e.y, kind: 'wasp' });
+    }
+  }
+
+  /** The giant beetle: slams the ground when someone is close, charges when they are not, and calls wasps. */
+  private boss(e: Enemy, target: Hero, dx: number, dy: number, d: number, dt: number) {
+    const k = TUNE.boss;
+    e.t -= dt;
+    e.summon -= dt;
+    if (e.summon <= 0) {
+      e.summon = k.summonEvery;
+      const wasps = this.enemies.filter((o) => o.kind === 'wasp' && o.room === e.room).length;
+      for (let i = wasps; i < k.summonMax; i++) {
+        const w = this.spawn('wasp', e.x + (i ? 70 : -70), e.y - 60, e.room);
+        w.awake = true;
+      }
+    }
+    if (e.state === 'windup') {
+      if (e.t > 0) return;
+      if (e.move === 'slam') {
+        this.events.push({ type: 'slam', x: e.x, y: e.y });
+        for (const h of this.heroes) {
+          if (!h.flying && Math.hypot(h.x - e.x, h.y - e.y) < k.slamRadius + h.r * 0.5) this.hurtHero(h, 1, e.x, e.y);
+        }
+        e.state = 'recover'; e.t = k.recover;
+      } else {
+        e.state = 'strike'; e.t = k.chargeTime; e.hitDone = false;
+      }
+      return;
+    }
+    if (e.state === 'strike') {
+      this.move(e, e.dx * k.chargeSpeed * dt, e.dy * k.chargeSpeed * dt, 'ground');
+      if (!e.hitDone) {
+        for (const h of this.heroes) {
+          if (h.state === 'alive' && !h.flying && Math.hypot(h.x - e.x, h.y - e.y) < e.r + h.r) { this.hurtHero(h, 1, e.x, e.y); e.hitDone = true; }
+        }
+      }
+      if (e.t <= 0) { e.state = 'recover'; e.t = k.recover; }
+      return;
+    }
+    if (e.state === 'recover') { if (e.t <= 0) e.state = 'chase'; return; }
+    e.state = 'chase';
+    if (!target.flying && d < k.slamTrigger) {
+      e.state = 'windup'; e.move = 'slam'; e.t = k.slamWindup;
+      this.events.push({ type: 'windup', x: e.x, y: e.y, kind: 'boss' });
+    } else if (d > 230 && !target.flying && this.clearLine(e.x, e.y, target.x, target.y, 'ground')) {
+      const n = norm(dx, dy);
+      e.state = 'windup'; e.move = 'charge'; e.t = k.chargeWindup; e.dx = n.x; e.dy = n.y;
+      this.events.push({ type: 'windup', x: e.x, y: e.y, kind: 'boss' });
+    } else {
+      const s = this.steer(e.x, e.y, target.x, target.y, 'ground');
+      if (s) this.move(e, s.x * k.speed * dt, s.y * k.speed * dt, 'ground');
     }
   }
 
@@ -644,12 +877,15 @@ export class World {
     const bodies: { x: number; y: number; r: number; mode: MoveMode; fixed: boolean }[] = [];
     const refs: (Hero | Enemy)[] = [];
     for (const h of this.heroes) if (h.state === 'alive') { bodies.push({ x: h.x, y: h.y, r: h.r, mode: h.flying ? 'fly' : 'ground', fixed: false }); refs.push(h); }
-    for (const e of this.enemies) { bodies.push({ x: e.x, y: e.y, r: e.r, mode: this.isAirborne(e) ? 'fly' : 'ground', fixed: e.kind === 'plant' }); refs.push(e); }
+    for (const e of this.enemies) { bodies.push({ x: e.x, y: e.y, r: e.r, mode: this.isAirborne(e) ? 'fly' : 'ground', fixed: e.kind === 'plant' || e.kind === 'boss' }); refs.push(e); }
     for (let i = 0; i < bodies.length; i++) {
       for (let j = i + 1; j < bodies.length; j++) {
         const a = bodies[i], b = bodies[j];
         if (a.mode !== b.mode) continue; // flyers pass over walkers
-        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01, overlap = a.r + b.r - d;
+        if (i < 2 && j < 2 && refs[j] === this.heroes[1 - this.heroes.indexOf(refs[i] as Hero)]) continue; // partners never block each other
+        const dx = b.x - a.x, dy = b.y - a.y;
+        if (Math.abs(dx) > 90 || Math.abs(dy) > 90) continue;
+        const d = Math.hypot(dx, dy) || 0.01, overlap = a.r + b.r - d;
         if (overlap <= 0) continue;
         const nx = dx / d, ny = dy / d;
         const wa = a.fixed ? 0 : b.fixed ? 1 : 0.5, wb = b.fixed ? 0 : a.fixed ? 1 : 0.5;

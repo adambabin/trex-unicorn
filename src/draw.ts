@@ -292,3 +292,119 @@ export function drawCrystal(g: G, x: number, y: number, active: boolean, time: n
   g.fillStyle(0xffffff, 0.6);
   g.fillPoints([{ x, y: y - 36 }, { x: x + 5, y: y - 12 }, { x, y: y + 10 }, { x: x - 14, y: y - 12 }] as Phaser.Math.Vector2[], true);
 }
+
+/** A wall of thorny vines. Only the T-Rex can chew through it. */
+export function drawVine(g: G, x: number, y: number, time: number, seed: number) {
+  const sway = Math.sin(time * 2 + seed) * 2;
+  g.fillStyle(0x0b2a12, 0.22); g.fillEllipse(x, y + 18, 48, 12);
+  g.lineStyle(7, 0x2f7d3b, 1);
+  for (let i = -1; i <= 1; i++) {
+    g.beginPath(); g.moveTo(x + i * 15, y + 20); g.lineTo(x + i * 15 + sway, y); g.lineTo(x + i * 15 - sway, y - 22); g.strokePath();
+  }
+  g.lineStyle(5, 0x3d9a4a, 1);
+  g.beginPath(); g.moveTo(x - 22, y - 10); g.lineTo(x - 6, y + 2 + sway); g.lineTo(x + 8, y - 12); g.lineTo(x + 22, y + 4); g.strokePath();
+  // Thorns and a couple of leaves.
+  g.fillStyle(0xfff3c4, 1);
+  for (const [tx, ty] of [[-16, -14], [-2, 6], [12, -16], [18, 10], [-14, 12]]) g.fillTriangle(x + tx - 3, y + ty, x + tx + 3, y + ty, x + tx, y + ty - 7);
+  g.fillStyle(0x58ad5c, 1); g.fillEllipse(x - 8 + sway, y - 20, 14, 8); g.fillEllipse(x + 12 - sway, y - 2, 14, 8);
+}
+
+/** A stone gate that shuts a fight room, or waits for two pressure plates. */
+export function drawGate(g: G, x: number, y: number, plates: boolean) {
+  g.fillStyle(0x0b2a12, 0.22); g.fillEllipse(x, y + 20, 50, 12);
+  g.fillStyle(plates ? 0x7a6a9c : 0x6b6f7d, 1); g.fillRoundedRect(x - 23, y - 30, 46, 52, 6);
+  g.fillStyle(plates ? 0x9a8bbd : 0x8d93a3, 1); g.fillRoundedRect(x - 23, y - 30, 46, 12, 6);
+  g.lineStyle(3, 0x3a3d4a, 1);
+  for (let i = -1; i <= 1; i++) g.lineBetween(x + i * 12, y - 16, x + i * 12, y + 20);
+  g.fillStyle(0xffe066, 1); g.fillCircle(x, y - 24, 3.5);
+}
+
+/** A pressure plate. The wide stone one needs the T-Rex; the small one sits on an island. */
+export function drawPlate(g: G, x: number, y: number, heavy: boolean, down: boolean, time: number) {
+  const r = heavy ? 22 : 17;
+  g.fillStyle(0x3a3d4a, 0.6); g.fillEllipse(x, y + 3, r * 2 + 6, r * 1.4 + 4);
+  g.fillStyle(down ? 0x7bd88f : heavy ? 0xb0a48a : 0xbfe6ff, 1); g.fillEllipse(x, y + (down ? 3 : 0), r * 2, r * 1.3);
+  g.lineStyle(3, down ? 0x2f7d3b : heavy ? 0x7a6a50 : 0x4f9fd0, 1); g.strokeEllipse(x, y + (down ? 3 : 0), r * 1.3, r * 0.8);
+  if (!down) { g.lineStyle(2, 0xffffff, 0.3 + Math.sin(time * 4) * 0.25); g.strokeEllipse(x, y, r * 2.5, r * 1.7); }
+}
+
+export function drawEgg(g: G, x: number, y: number, time: number) {
+  const bob = Math.sin(time * 3 + x) * 2;
+  g.fillStyle(0x7a5230, 1); g.fillEllipse(x, y + 10, 44, 16); // nest
+  g.fillStyle(0x9c6b3f, 1); g.fillEllipse(x, y + 7, 34, 10);
+  g.fillStyle(0xfff07a, 0.25 + Math.sin(time * 4) * 0.1); g.fillCircle(x, y - 8 + bob, 26);
+  g.fillStyle(0xfdf6e3, 1); g.fillEllipse(x, y - 8 + bob, 24, 31);
+  g.fillStyle(0x7ad3ff, 1); g.fillCircle(x - 5, y - 13 + bob, 3.5); g.fillCircle(x + 5, y - 4 + bob, 3); g.fillCircle(x + 3, y - 18 + bob, 2.5);
+}
+
+/** Beacons: a stone drum the T-Rex stomps awake, or a lantern the horn lights. */
+export function drawBeacon(g: G, x: number, y: number, kind: 'stomp' | 'jab', lit: boolean, time: number) {
+  const pulse = 0.5 + Math.sin(time * 5) * 0.5;
+  g.fillStyle(0x0b2a12, 0.22); g.fillEllipse(x, y + 16, 44, 12);
+  if (lit) { g.fillStyle(0xfff07a, 0.3 + pulse * 0.15); g.fillCircle(x, y - 14, 34 + pulse * 4); }
+  if (kind === 'stomp') {
+    g.fillStyle(0x8d99ae, 1); g.fillRoundedRect(x - 20, y - 12, 40, 28, 8);
+    g.fillStyle(lit ? 0xffd23f : 0xe76f51, 1); g.fillEllipse(x, y - 12, 40, 16);
+    g.lineStyle(3, 0x5c677d, 1); g.strokeEllipse(x, y - 12, 40, 16);
+    // A little footprint so it is clear who it belongs to.
+    g.fillStyle(0x1b1b2f, 0.55); g.fillEllipse(x, y - 11, 12, 6); g.fillCircle(x - 6, y - 16, 2); g.fillCircle(x, y - 17.5, 2); g.fillCircle(x + 6, y - 16, 2);
+  } else {
+    g.fillStyle(0x7a5230, 1); g.fillRoundedRect(x - 4, y - 18, 8, 34, 3);
+    g.fillStyle(lit ? 0xffd23f : 0x58c4f6, 1);
+    g.fillPoints([{ x, y: y - 44 }, { x: x + 12, y: y - 28 }, { x, y: y - 12 }, { x: x - 12, y: y - 28 }] as Phaser.Math.Vector2[], true);
+    g.fillStyle(0xffffff, 0.6);
+    g.fillPoints([{ x, y: y - 44 }, { x: x + 4, y: y - 28 }, { x, y: y - 12 }, { x: x - 12, y: y - 28 }] as Phaser.Math.Vector2[], true);
+  }
+}
+
+/** The way out. Dark until the level's job is done, then it glows. */
+export function drawExit(g: G, x: number, y: number, open: boolean, time: number) {
+  const pulse = 0.5 + Math.sin(time * 3) * 0.5;
+  g.fillStyle(open ? 0xfff07a : 0x3a3d4a, open ? 0.3 + pulse * 0.2 : 0.35); g.fillEllipse(x, y, 124, 84);
+  g.lineStyle(5, open ? 0xffd23f : 0x6b6f7d, 1); g.strokeEllipse(x, y, 112, 74);
+  g.lineStyle(3, open ? 0xffffff : 0x6b6f7d, open ? 0.5 + pulse * 0.5 : 0.6); g.strokeEllipse(x, y, 80 + (open ? pulse * 14 : 0), 52 + (open ? pulse * 9 : 0));
+  // A star in the middle.
+  const pts: { x: number; y: number }[] = [];
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5 + (open ? time * 0.6 : 0), r = i % 2 ? 9 : 20;
+    pts.push({ x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 0.7 });
+  }
+  g.fillStyle(open ? 0xffffff : 0x6b6f7d, 1); g.fillPoints(pts as Phaser.Math.Vector2[], true);
+}
+
+/** The Beetle King: a giant beetle with a crown. Its armour cracks under a Stomp and grows back. */
+export function drawBoss(g: G, e: Enemy, time: number) {
+  g.clear();
+  const warn = e.state === 'windup' ? 0.5 + Math.sin(time * 40) * 0.3 : 0;
+  const c = (hex: number) => tint(tint(hex, 0xff3b30, warn), 0xffffff, e.hurt > 0 ? 0.8 : 0);
+  const walk = e.state === 'chase' ? Math.sin(time * 8) : 0;
+  const rear = e.state === 'windup' ? (e.move === 'slam' ? -16 : -6) : 0;
+  shadow(g, 104);
+  g.lineStyle(7, c(0x2b2d42), 1);
+  for (let i = -1; i <= 1; i++) g.lineBetween(i * 24, -14, i * 30 + walk * 7 * (i === 0 ? -1 : 1), 6);
+  g.save();
+  g.translateCanvas(0, rear);
+  g.fillStyle(c(0x2b2d42), 1);
+  g.fillEllipse(38, -24, 40, 36); // head
+  g.lineStyle(7, c(0x2b2d42), 1);
+  g.lineBetween(50, -34, 72, -50); g.lineBetween(50, -16, 74, -12); // pincers
+  g.lineBetween(72, -50, 80, -40); g.lineBetween(74, -12, 80, -24);
+  const shell = e.cracked ? 0xb59aa0 : 0xa4243b;
+  g.fillStyle(c(shell), 1); g.fillEllipse(-4, -34, 92, 70);
+  g.fillStyle(c(e.cracked ? 0xcbb6ba : 0xd8572a), 1); g.fillEllipse(-12, -47, 52, 26);
+  g.lineStyle(3, c(0x5c1a26), 1); g.lineBetween(-4, -68, -4, -1);
+  if (e.cracked) {
+    g.lineStyle(4, 0x2b2d42, 1);
+    g.beginPath(); g.moveTo(-34, -56); g.lineTo(-18, -40); g.lineTo(-28, -24); g.lineTo(-12, -10); g.strokePath();
+    g.beginPath(); g.moveTo(20, -60); g.lineTo(12, -40); g.lineTo(26, -26); g.lineTo(18, -12); g.strokePath();
+  } else {
+    g.fillStyle(0xffffff, 0.5); g.fillEllipse(-20, -52, 22, 10);
+  }
+  // Crown.
+  g.fillStyle(c(0xffd23f), 1);
+  g.fillRect(26, -52, 26, 8);
+  g.fillTriangle(26, -52, 30, -66, 35, -52); g.fillTriangle(34, -52, 39, -70, 44, -52); g.fillTriangle(43, -52, 48, -66, 52, -52);
+  eye(g, 46, -30, 6); eye(g, 34, -32, 5);
+  g.restore();
+  if (e.stun > 0) dizzy(g, -92, time);
+}

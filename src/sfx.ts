@@ -63,3 +63,16 @@ export const sfx: Record<string, () => void> = {
   win: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, 0.25, 'triangle', 0.16, i * 0.12)); },
   lose: () => { [392, 330, 262, 196].forEach((f, i) => tone(f, f, 0.3, 'triangle', 0.16, i * 0.18)); },
 };
+
+// Sounds for the generated levels.
+Object.assign(sfx, {
+  gate: () => { noise(0.3, 0.3, 700); tone(200, 320, 0.25, 'triangle', 0.14); },
+  vine: () => { noise(0.2, 0.3, 2600); tone(260, 120, 0.12, 'square', 0.07); },
+  egg: () => { tone(880, 1320, 0.1, 'sine', 0.16); tone(1320, 1760, 0.14, 'sine', 0.14, 0.09); },
+  beacon: () => { [659, 988].forEach((f, i) => tone(f, f, 0.2, 'triangle', 0.15, i * 0.1)); },
+  exitOpen: () => { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, f, 0.2, 'sine', 0.14, i * 0.08)); },
+  arenaLock: () => { tone(160, 90, 0.4, 'sawtooth', 0.14); noise(0.3, 0.3, 600); },
+  arenaClear: () => { [392, 523, 659].forEach((f, i) => tone(f, f, 0.16, 'triangle', 0.15, i * 0.09)); },
+  shellBack: () => { tone(1400, 2200, 0.2, 'triangle', 0.12); },
+  slam: () => { tone(90, 30, 0.45, 'sine', 0.55); noise(0.4, 0.45, 450); },
+});
