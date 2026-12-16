@@ -2,8 +2,9 @@
 // It also reads the keyboard, so the same code feeds the game on any device.
 
 import * as Phaser from 'phaser';
-import { session } from './session';
-import { Hero, TUNE } from './sim/world';
+import { LEVELS_PER_MISSION, objectiveText, session } from './session';
+import { GRID_H, GRID_W } from './sim/level';
+import { Hero, T, TILE, TUNE } from './sim/world';
 
 /** Space to keep clear of the phone's notch and rounded corners, in game pixels. */
 function safeArea(scale: number) {
@@ -24,6 +25,10 @@ interface Btn { x: number; y: number; r: number; label: string; held: boolean; p
 export class UIScene extends Phaser.Scene {
   private g!: Phaser.GameObjects.Graphics;
   private hint!: Phaser.GameObjects.Text;
+  private banner!: Phaser.GameObjects.Text;
+  private level!: Phaser.GameObjects.Text;
+  private hintCache = '';
+  private frame = 0;
   private labels: Phaser.GameObjects.Text[] = [];
   private names: Phaser.GameObjects.Text[] = [];
   private back: Phaser.GameObjects.Text[] = [];
@@ -40,6 +45,9 @@ export class UIScene extends Phaser.Scene {
     this.g = this.add.graphics();
     const style = { fontFamily: 'system-ui, sans-serif', fontStyle: 'bold', color: '#ffffff', stroke: '#1b1b2f', strokeThickness: 4 };
     this.hint = this.add.text(0, 0, '', { ...style, fontSize: '18px', align: 'center' }).setOrigin(0.5, 0);
+    this.banner = this.add.text(0, 0, '', { ...style, fontSize: '30px', align: 'center', strokeThickness: 6, color: '#fff07a' }).setOrigin(0.5);
+    this.level = this.add.text(0, 0, '', { ...style, fontSize: '13px' }).setOrigin(0, 0);
+    this.frame = 0;
     this.labels = [0, 1, 2].map(() => this.add.text(0, 0, '', { ...style, fontSize: '16px' }).setOrigin(0.5));
     this.names = [0, 1].map(() => this.add.text(0, 0, '', { ...style, fontSize: '15px' }));
     this.back = [0, 1].map(() => this.add.text(0, 0, '', { ...style, fontSize: '15px', color: '#ffe066' }));
@@ -80,6 +88,8 @@ export class UIScene extends Phaser.Scene {
     this.hint.setPosition(w / 2, u * 0.025 + this.safe.top).setWordWrapWidth(w * 0.44);
     this.hint.setFontSize(Math.round(Math.max(13, u * 0.038)));
     this.labels.forEach((l) => l.setFontSize(Math.round(Math.max(11, u * 0.034))));
+    this.banner.setPosition(w / 2, h * 0.3).setFontSize(Math.round(Math.max(18, u * 0.075))).setWordWrapWidth(w * 0.7);
+    this.level.setFontSize(Math.round(Math.max(10, u * 0.03)));
   }
 
   private hit(b: Btn, x: number, y: number) { return Math.hypot(x - b.x, y - b.y) < b.r * 1.25; }
@@ -164,34 +174,96 @@ export class UIScene extends Phaser.Scene {
       g.fillStyle(0xffffff, on ? 0.75 : 0.3); g.fillCircle(kx, ky, r * 0.55);
     }
 
-    // An arrow at the edge of the screen pointing to a partner who is out of view.
-    const cam = this.scene.get('play').cameras.main;
-    if (mate.state === 'alive') {
-      const sx = (mate.x - cam.worldView.x) * cam.zoom, sy = (mate.y - cam.worldView.y) * cam.zoom;
-      if (sx < 0 || sx > W || sy < 0 || sy > H) {
-        const cx = W / 2, cy = H / 2, a = Math.atan2(sy - cy, sx - cx);
-        const px = Phaser.Math.Clamp(sx, 44, W - 44), py = Phaser.Math.Clamp(sy, 70, H - 44);
-        g.fillStyle(session.player === 0 ? 0xffb3d1 : 0x56b860, 1);
-        g.fillTriangle(px + Math.cos(a) * 20, py + Math.sin(a) * 20, px + Math.cos(a + 2.4) * 16, py + Math.sin(a + 2.4) * 16, px + Math.cos(a - 2.4) * 16, py + Math.sin(a - 2.4) * 16);
-        g.lineStyle(3, 0x1b1b2f, 1);
-        g.strokeTriangle(px + Math.cos(a) * 20, py + Math.sin(a) * 20, px + Math.cos(a + 2.4) * 16, py + Math.sin(a + 2.4) * 16, px + Math.cos(a - 2.4) * 16, py + Math.sin(a - 2.4) * 16);
-      }
-    }
+    // Arrows at the edge of the screen: to a partner who is out of view, and to the way out once it opens.
+    if (mate.state === 'alive') this.arrow(mate.x, mate.y, session.player === 0 ? 0xffb3d1 : 0x56b860);
+    if (w.exitOpen) this.arrow(w.level.exit.x, w.level.exit.y, 0xffd23f);
 
-    this.hint.setText(this.hintText());
+    this.drawMap(left, top + u * 0.2, u);
+
+    // The hint is worked out a few times a second, not every frame.
+    if (this.frame++ % 12 === 0) this.hintCache = this.hintText();
+    this.hint.setText(this.hintCache);
+
+    // Big message in the middle that fades away.
+    const b = session.banner;
+    if (b.t > 0) { b.t -= this.game.loop.delta / 1000; this.banner.setText(b.text).setAlpha(Math.min(1, b.t * 2)); }
+    else this.banner.setAlpha(0);
+  }
+
+  /** A pointer at the screen edge toward something in the level that is out of view. */
+  private arrow(wx: number, wy: number, color: number) {
+    const g = this.g, { width: W, height: H } = this.scale;
+    const cam = this.scene.get('play')?.cameras?.main;
+    if (!cam) return;
+    const sx = (wx - cam.worldView.x) * cam.zoom, sy = (wy - cam.worldView.y) * cam.zoom;
+    if (sx >= 0 && sx <= W && sy >= 0 && sy <= H) return;
+    const a = Math.atan2(sy - H / 2, sx - W / 2);
+    const px = Phaser.Math.Clamp(sx, 44, W - 44), py = Phaser.Math.Clamp(sy, 70, H - 44);
+    const pts = [px + Math.cos(a) * 20, py + Math.sin(a) * 20, px + Math.cos(a + 2.4) * 16, py + Math.sin(a + 2.4) * 16, px + Math.cos(a - 2.4) * 16, py + Math.sin(a - 2.4) * 16] as const;
+    g.fillStyle(color, 1); g.fillTriangle(...pts);
+    g.lineStyle(3, 0x1b1b2f, 1); g.strokeTriangle(...pts);
+  }
+
+  /** A small map of the rooms visited so far. */
+  private drawMap(x: number, y: number, u: number) {
+    const g = this.g, w = session.world, l = w.level;
+    const cw = Math.max(13, u * 0.042), ch = cw * 0.75, gap = 2;
+    this.level.setPosition(x, y).setText(`Level ${l.index}/${LEVELS_PER_MISSION}`);
+    const y0 = y + this.level.height + 3;
+    g.fillStyle(0x1b1b2f, 0.35); g.fillRoundedRect(x - 3, y0 - 3, GRID_W * (cw + gap) + 4, GRID_H * (ch + gap) + 4, 4);
+    const cell = (r: { cx: number; cy: number }) => ({ x: x + r.cx * (cw + gap), y: y0 + r.cy * (ch + gap) });
+    for (const r of l.rooms) {
+      // Rooms next to one already visited show faintly, so there is always somewhere to head for.
+      const known = w.seen[r.id];
+      const hinted = !known && l.locks.some((k) => (k.a === r.id && w.seen[k.b]) || (k.b === r.id && w.seen[k.a]));
+      const isExit = r.role === 'finale' && (known || w.exitOpen);
+      if (!known && !hinted && !isExit) continue;
+      const c = cell(r);
+      g.fillStyle(isExit ? 0xffd23f : 0xffffff, known ? (w.arenas[r.id] === 'locked' ? 1 : 0.8) : 0.3);
+      if (w.arenas[r.id] === 'locked') g.fillStyle(0xff6b6b, 1);
+      g.fillRoundedRect(c.x, c.y, cw, ch, 2);
+    }
+    w.heroes.forEach((h, i) => {
+      if (h.state !== 'alive') return;
+      const px = x + (h.x / (w.cols * TILE)) * GRID_W * (cw + gap), py = y0 + (h.y / (w.rows * TILE)) * GRID_H * (ch + gap);
+      g.fillStyle(0x1b1b2f, 1); g.fillCircle(px, py, i === session.player ? 4.5 : 3.5);
+      g.fillStyle(i === 0 ? 0x56b860 : 0xff8fc8, 1); g.fillCircle(px, py, i === session.player ? 3 : 2.2);
+    });
   }
 
   private hintText(): string {
     const w = session.world, isRex = session.player === 0;
     const me = w.heroes[session.player];
-    if (me.state === 'out') return 'You are out of lives. Your partner fights on!';
-    const left = w.enemies.length;
-    const blocked = (kind: string) => w.enemies.some((e) => e.kind === kind);
-    if (!w.crystal.active) return isRex ? 'The river is too wide for you. Your partner can fly across and jab the crystal.' : 'Hold FLY to cross the river, then JAB the crystal to lower the bridge.';
-    if (w.boulders().length) return isRex ? 'STOMP next to the boulders to smash them.' : 'Only the T-Rex can smash those boulders.';
-    if (isRex && blocked('wasp') && !blocked('beetle') && !blocked('plant')) return `Wasps fly too high to bite. Your partner must knock them down. ${left} left`;
-    if (!isRex && w.enemies.every((e) => e.armoured && !e.cracked)) return `Your horn bounces off beetle shells until the T-Rex stomps them. ${left} left`;
-    return `Defeat every enemy: ${left} left`;
+    if (me.state === 'out') return `Out of lives. Back in ${Math.ceil(me.respawn)}. Your partner fights on!`;
+    const room = w.roomOf(me);
+    if (room >= 0 && w.arenas[room] === 'locked') {
+      const n = w.enemies.filter((e) => e.room === room).length;
+      const here = w.enemies.filter((e) => e.room === room);
+      if (isRex && here.length && here.every((e) => w.isAirborne(e))) return `Wasps fly too high to bite. Your partner must knock them down. ${n} left`;
+      if (!isRex && here.length && here.every((e) => e.armoured && !e.cracked)) return `Your horn bounces off shells until the T-Rex stomps them. ${n} left`;
+      return `Ambush! Beat everything here to open the doors: ${n} left`;
+    }
+    if (w.exitOpen) return 'The way out is open! Both of you stand on the glowing pad.';
+
+    // Is there a lock close by? Say who can open it.
+    const near = (o: { x: number; y: number }, d = 260) => Math.hypot(o.x - me.x, o.y - me.y) < d;
+    if (w.squares(T.Boulder).some((b) => near(b))) return isRex ? 'STOMP next to the boulders to smash them.' : 'Only the T-Rex can smash boulders. Tap COME to call your partner.';
+    if (w.squares(T.Vine).some((v) => near(v))) return isRex ? 'CHOMP the vines to chew a way through.' : 'Only the T-Rex can chew through vines. Tap COME to call your partner.';
+    const plate = w.plates.find((p) => !w.opened[p.lock] && near(p, 420));
+    if (plate) return isRex ? 'Stand on the wide stone plate while your partner lands on the island plate.' : 'FLY to the little island and land on its plate while the T-Rex stands on the wide one.';
+    if (w.crystals.some((c) => !c.active && near(c, 480))) return isRex ? 'The water is too wide for you. Your partner can fly over and jab the crystal to drop a bridge.' : 'Hold FLY to cross the water, then JAB the crystal to drop a bridge.';
+
+    const p = w.progress();
+    switch (w.level.objective) {
+      case 'eggs': return `${objectiveText(w)}: ${p.done} of ${p.need}`;
+      case 'beacons': return `${objectiveText(w)}: ${p.done} of ${p.need}. T-Rex STOMPS the drums, Unicorn JABS the lanterns.`;
+      case 'boss': {
+        const boss = w.enemies.find((e) => e.kind === 'boss');
+        if (boss && boss.awake) return boss.cracked ? 'Its armour is cracked. Hit it now!' : isRex ? 'STOMP beside the Beetle King to crack its armour.' : 'The Beetle King is armoured until the T-Rex stomps. Keep clear of its charge.';
+        return 'Find the Beetle King and beat it.';
+      }
+      default: return `Defeat every enemy: ${p.need - p.done} left`;
+    }
   }
 
   private drawStatus(h: Hero, x: number, y: number, u: number, right: boolean, slot: number, who: string) {

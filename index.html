@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#2f6b3a">
 <title>T-Rex and Unicorn</title>
-<meta name="claude:search" content="T-Rex and Unicorn is a cartoon top-down co-op action game prototype. You pick the T-Rex or the Unicorn and clear one jungle room of beetles, snapping plants and wasps with a computer partner playing the other animal. It uses a thumb stick and three buttons on a phone held sideways, or the keyboard on a laptop. A dungeon crawler in the style of two-character teamwork games.">
+<meta name="claude:search" content="T-Rex and Unicorn is a cartoon top-down co-op action game prototype. You pick the T-Rex or the Unicorn and play a mission of five jungle levels that are generated fresh each time, with beetles, snapping plants, wasps and a boss, alongside a computer partner playing the other animal. It uses a thumb stick and three buttons on a phone held sideways, or the keyboard on a laptop. A dungeon crawler in the style of two-character teamwork games.">
 <style>
   html, body { margin: 0; height: 100%; background: #2f6b3a; overflow: hidden; overscroll-behavior: none;
     font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1b1b2f;
@@ -49,15 +49,16 @@
 <div id="menu" class="screen">
   <div class="panel scroll">
     <h1>T-Rex and Unicorn</h1>
-    <p class="sub">Test room. Pick your animal. The computer plays the other one.</p>
+    <p class="sub">A mission is five jungle levels, different every time. Pick your animal. The computer plays the other one.</p>
+    <button id="resume" class="btn" hidden style="margin-bottom:12px"></button>
     <div class="picks">
       <button id="pick-trex" class="pick">
         <div class="big">🦖</div><b>T-Rex</b>
-        <span>Strong and slow. CHOMP bites hard. STOMP cracks beetle shells and smashes boulders.</span>
+        <span>Strong and slow. CHOMP bites hard. STOMP cracks beetle shells and smashes boulders. Chews through vines.</span>
       </button>
       <button id="pick-unicorn" class="pick">
         <div class="big">🦄</div><b>Unicorn</b>
-        <span>Fast and light. JAB pierces in a line and knocks wasps down. Hold FLY to cross the river.</span>
+        <span>Fast and light. JAB pierces in a line and knocks wasps down. Hold FLY to cross water and reach islands.</span>
       </button>
     </div>
     <p class="help">Phone: left thumb moves, right thumb uses the buttons. COME calls your partner.<br>
