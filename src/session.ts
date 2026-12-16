@@ -34,6 +34,8 @@ export const session = {
   /** For testing: the computer plays both animals (add ?auto=1 to the address). */
   auto: false,
   onEnd: (_won: boolean) => {},
+  /** Called each time a level is built (online play uses it to tell the friend). */
+  onLevelStart: () => {},
 };
 
 export function say(text: string, seconds = 2.6) { session.banner = { text, t: seconds }; }
@@ -45,11 +47,12 @@ export function startLevel() {
   session.player = m.kind === 'trex' ? 0 : 1;
   session.input = noInput();
   say(`Level ${m.index} of ${LEVELS_PER_MISSION}\n${objectiveText(session.world)}`, 3.5);
+  session.onLevelStart();
 }
 
 export function newMission(kind: HeroKind, seed = Math.floor(Math.random() * 1e9) + 1, index = 1) {
   session.mission = { seed, index, kind, stars: [] };
-  save();
+  saveMission();
   startLevel();
 }
 
@@ -75,13 +78,13 @@ export function levelWon(stars: number): boolean {
   m.stars[m.index - 1] = stars;
   if (m.index >= LEVELS_PER_MISSION) { clearSave(); return false; }
   m.index++;
-  save();
+  saveMission();
   return true;
 }
 
 // ---- Remembering the mission on this phone, so it can be picked up later ----
 
-function save() {
+export function saveMission() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(session.mission)); } catch { /* storage is not always allowed */ }
 }
 function clearSave() {

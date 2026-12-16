@@ -15,6 +15,8 @@ export interface Input {
   attack: boolean; // held
   special: boolean; // held
   ping: boolean; // held
+  /** A little face to show above your animal: 0 for none, otherwise 1 to 4. */
+  emote?: number;
 }
 export const noInput = (): Input => ({ mx: 0, my: 0, attack: false, special: false, ping: false });
 
@@ -66,6 +68,7 @@ export interface Hero {
   safeX: number; safeY: number; // last spot on solid ground
   moving: boolean;
   wentOut: boolean; // ran out of lives at some point this level
+  emote: number; emoteT: number; // which face is showing above it, and for how many more seconds
 }
 
 export interface Enemy {
@@ -91,7 +94,7 @@ export interface Enemy {
 }
 
 export type GameEvent =
-  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam'; x: number; y: number }
+  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
   | { type: 'heroHurt' | 'heroDown' | 'heroBack'; x: number; y: number; hero: number };
 
@@ -144,11 +147,11 @@ export class World {
       kind, x, y, r: k.radius, fx: 1, fy: 0, hp: k.hearts, maxHp: k.hearts, lives: TUNE.lives,
       state: 'alive', respawn: 0, inv: 0, hurt: 0, atkCd: 0, atkAnim: 0, pending: -1,
       spCd: 0, spAnim: 0, spPending: -1, flying: false, flyFor: 0, stamina: 1,
-      safeX: x, safeY: y, moving: false, wentOut: false,
+      safeX: x, safeY: y, moving: false, wentOut: false, emote: 0, emoteT: 0,
     };
   }
 
-  private spawn(kind: EnemyKind, x: number, y: number, room: number): Enemy {
+  spawn(kind: EnemyKind, x: number, y: number, room: number): Enemy {
     const k = TUNE[kind];
     const hp = Math.round(k.hp * (kind === 'boss' ? 1 + 0.3 * (this.level.tier - 1) : 1));
     const e: Enemy = {
@@ -180,6 +183,9 @@ export class World {
     }
     return out;
   }
+
+  /** Is this spot free of walls (and, for a walker, water)? */
+  canFit(x: number, y: number, r: number, mode: MoveMode): boolean { return !this.blocked(x, y, r, mode); }
 
   /** Could a walker of this size stand here? */
   canStand(x: number, y: number, r: number): boolean { return !this.blocked(x, y, r, 'ground'); }
@@ -302,7 +308,9 @@ export class World {
     return norm((bx + 0.5) * TILE - x, (by + 0.5) * TILE - y);
   }
 
-  private mapChanged() { this.navCache.clear(); }
+  /** Counts every change to the map, so online play knows when to send it again. */
+  mapV = 0;
+  mapChanged() { this.navCache.clear(); this.mapV++; }
 
   /** Open a lock for good: its boulders, vines, gate or bridge squares become passable. */
   private openLock(id: number) {
@@ -435,6 +443,11 @@ export class World {
       return;
     }
 
+    h.emoteT = Math.max(0, h.emoteT - dt);
+    if (inp.emote && (h.emoteT < 1.5 || h.emote !== inp.emote)) {
+      if (h.emoteT <= 0 || h.emote !== inp.emote) this.events.push({ type: 'emote', x: h.x, y: h.y });
+      h.emote = inp.emote; h.emoteT = 2.5;
+    }
     if (inp.ping && this.pingT <= 0) {
       this.pingT = 3;
       this.pingBy = idx;

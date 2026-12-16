@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-**T-Rex and Unicorn**: a two-player online co-op dungeon crawler for phones (landscape, touch). One player is the T-Rex (strong, slow), the other the Unicorn (fast, flies). `PLAN.md` is the agreed design and build order; read it before adding features. The game is at **step 2 of the build order**: a mission of five generated jungle levels (locks, fight rooms, objectives, a boss), played solo with a computer partner. There is no online play, accounts or progression yet; stars are shown but not spent.
+**T-Rex and Unicorn**: a two-player online co-op dungeon crawler for phones (landscape, touch). One player is the T-Rex (strong, slow), the other the Unicorn (fast, flies). `PLAN.md` is the agreed design and build order; read it before adding features. The game is at **step 3 of the build order**: a mission of five generated jungle levels (locks, fight rooms, objectives, a boss), played with a friend online or solo with a computer partner. There are no accounts or progression yet; stars are shown but not spent.
 
 The owner is not a programmer. Explain changes in plain language, keep code comments readable by a beginner, and verify behaviour yourself rather than asking them to debug. Keep this file, `PLAN.md` and the README true in the same commit as any change that affects them.
 
@@ -20,11 +20,12 @@ npx vitest run -t "comes when called"   # one test by name
 npm run build      # type-check, then build the site to dist/ (GitHub Pages)
 npm run artifact   # type-check, then build one self-contained dist-artifact/index.html
 npm run preview    # serve dist/ at http://localhost:4173
+npm run peerserver # local PeerJS server for testing online play (see below)
 ```
 
 There is no linter. `.github/workflows/deploy.yml` runs the tests, builds and publishes to GitHub Pages on every push to `main`.
 
-`npm run artifact` exists so a build can be published as a Claude Artifact for the owner to try on their phone before anything is merged. WebRTC is blocked inside artifacts, so that route stops being useful once online play exists.
+`npm run artifact` exists so a build can be published as a Claude Artifact for the owner to try solo play on their phone before anything is merged. WebRTC is blocked inside artifacts, so online play can only be tried on the live site.
 
 ## Architecture
 
@@ -33,7 +34,10 @@ The split that matters: **`src/sim/` is the game rules and knows nothing about t
 - `src/sim/level.ts`: the level generator. `generateLevel(seed, index)` lays 5 to 8 rooms (15 by 11 squares each, from the `JUNGLE_ROOMS` text templates) on a 4 by 3 grid, joins them with doorways, puts a lock on each doorway (boulders, vines, a moat with a crystal, or a pair of pressure plates), places the objective and spends an enemy budget from the `LEVELS` table. `checkLevel` then proves the pair can finish and neither animal can alone; a level that fails is thrown away and the next attempt is tried. Its only randomness is `makeRng(seed)`, so the same seed always gives the same level.
 - `src/sim/world.ts`: the `World` class, built from a `Level`. `step(dt, inputs)` advances one tick from two `Input` objects (move vector plus held attack/special/ping). Holds the live map (`tiles`), heroes, enemies, which locks are open, fight-room state (`arenas`), and an `events` list (hits, cracks, splashes) that the screen layer reads and clears each frame for effects and sound. All balance numbers live in `TUNE` at the top. No `Math.random` in `src/sim/`: levels and fights must replay identically on both phones.
 - `src/sim/bot.ts`: `botInput(world, heroIndex)` returns an `Input` for the computer partner. It picks an enemy its animal is good against, otherwise does its animal's job at something nearby (crystal, boulders, vines, plates, beacons, eggs), otherwise follows the player. It only works in or next to the player's room. The `hunt` option makes it explore on its own and walk up to things that need the other animal; the tests use it for a stand-in "player".
-- `src/play.ts`: Phaser scene that calls `world.step` in fixed 1/60 s slices, then draws. The fixed parts of the map are painted once in blocks and blocks off screen are hidden; things that change (bridges, boulders, vines, gates) are redrawn each frame for the squares in view. Effects (particles, rings, floating words) live here, driven by `world.events`.
+- `src/sim/sync.ts`: online play as plain data, no network. `HostSync` turns the host's `World` into a snapshot about 15 times a second (sleeping enemies, the map and object states are only sent when they change). `GuestSync.step` runs the ordinary rules on the guest's phone as a best guess and then puts every outcome back (damage, deaths, doors, eggs), so only the host decides those; `GuestSync.apply` takes in a snapshot. The one thing the guest decides is where its own animal stands, sent in a `Report` about 30 times a second, so it answers the thumb stick instantly. An "epoch" number per animal goes up whenever the host knocks it out, brings it back or overrules its position; reports about an older epoch are ignored. `tests/sync.test.ts` runs a host and a guest world against each other with artificial lag.
+- `src/net.ts`: PeerJS wrapper ported from the owner's Shanghai game (`openRoom` for the host, `joinRoom` for the guest, pings, automatic redial). The room code maps to a fixed peer id prefix. `ICE_SERVERS` lists the relays: the family's Metered account first (shared with Shanghai), PeerJS's free relay as fallback.
+- `src/online.ts`: glue between the two. The host always plays a normal game; `hostRemoteInput` returns the friend's controls when one is connected and `null` otherwise, in which case `play.ts` uses the computer partner, so joining, dropping out and rejoining all happen mid-level. Messages: `hello`, `start` (seed, level, who is which animal), `s` (snapshot), `i` (guest report), `next` (guest pressed the end-card button), `bye`.
+- `src/play.ts`: Phaser scene that calls `world.step` in fixed 1/60 s slices, then draws. It times frames with `performance.now()` because Phaser's own delta is smoothed and runs short on slow frames. The fixed parts of the map are painted once in blocks and blocks off screen are hidden; things that change (bridges, boulders, vines, gates) are redrawn each frame for the squares in view. Effects (particles, rings, floating words) live here, driven by `world.events`.
 - `src/ui.ts`: second Phaser scene on top: hearts, hint text, the small map of visited rooms, edge-of-screen arrows, the thumb stick and buttons, and the keyboard. Writes into `session.input`.
 - `src/draw.ts`: every creature and object, drawn from shapes with Phaser Graphics each frame. **There are no image or sound files**, by design; `src/sfx.ts` synthesises sound with WebAudio.
 - `src/session.ts`: the current `World`, the mission (seed, level 1 to 5, stars), which animal the player is, and the live input, shared by the two scenes. The mission is saved in `localStorage` so the menu can offer to continue it.
@@ -42,6 +46,10 @@ The split that matters: **`src/sim/` is the game rules and knows nothing about t
 Rules that make the two animals need each other (all in `world.ts`): the horn does nothing to a beetle until a Stomp cracks its shell; Chomp cannot reach a wasp until the horn grounds it; only flight crosses water; only Stomp breaks boulders; only Chomp chews vines; only the T-Rex is heavy enough for the wide plate and only the Unicorn can reach the island one. `tests/level.test.ts` runs the checker over 300 generated levels; `tests/play.test.ts` has two bots finish whole missions, checks that one animal alone cannot, and plays levels as a stand-in player with the ordinary follow-along partner.
 
 Out of lives is a stand-in until the ghost helper (step 4): the animal sits out `TUNE.outTime` seconds and returns with `TUNE.outHearts` hearts; the level is lost only if both are out at once.
+
+## Testing online play
+
+The cloud containers cannot reach the public PeerJS server or the Metered relay, so real cross-network play can only be checked on real devices (for example one phone on mobile data with Wi-Fi off). What can be checked here: `npm run peerserver` starts a local PeerJS server, and adding `?peerserver=127.0.0.1:9000` to the address makes the game use it. Open two Playwright browser contexts, tick `#with-friend` and pick an animal in one, read the code from `window.__game.online.code`, and open `?peerserver=...&join=CODE` in the other and click `#join`. `&auto=1` works on both sides. The Claude Artifact build hides the friend option, because WebRTC is blocked there.
 
 ## Testing in a cloud session
 
