@@ -74,5 +74,6 @@ Object.assign(sfx, {
   arenaLock: () => { tone(160, 90, 0.4, 'sawtooth', 0.14); noise(0.3, 0.3, 600); },
   arenaClear: () => { [392, 523, 659].forEach((f, i) => tone(f, f, 0.16, 'triangle', 0.15, i * 0.09)); },
   shellBack: () => { tone(1400, 2200, 0.2, 'triangle', 0.12); },
+  emote: () => { tone(900, 1300, 0.08, 'sine', 0.1); },
   slam: () => { tone(90, 30, 0.45, 'sine', 0.55); noise(0.4, 0.45, 450); },
 });

@@ -8,12 +8,15 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "artifact": "tsc --noEmit && vite build --mode artifact"
+    "artifact": "tsc --noEmit && vite build --mode artifact",
+    "peerserver": "node scripts/peerserver.cjs"
   },
   "dependencies": {
+    "peerjs": "^1.5.5",
     "phaser": "^4.3.0"
   },
   "devDependencies": {
+    "peer": "^1.0.2",
     "typescript": "^7.0.2",
     "vite": "^5.4.21",
     "vite-plugin-singlefile": "^2.3.4",

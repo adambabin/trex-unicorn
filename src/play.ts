@@ -3,6 +3,7 @@
 
 import * as Phaser from 'phaser';
 import { COLORS, drawBeacon, drawBeetle, drawBoss, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawPlant, drawPlate, drawTrex, drawUnicorn, drawVine, drawWasp } from './draw';
+import { guestFrame, hostAfterFrame, hostRemoteInput, online } from './online';
 import { say as banner, session } from './session';
 import { sfx } from './sfx';
 import { botInput } from './sim/bot';
@@ -10,6 +11,8 @@ import { Enemy, GameEvent, T, TILE, TUNE, noInput } from './sim/world';
 
 /** The map is painted in blocks of this many squares, so blocks off screen can be skipped. */
 const CHUNK_W = 16, CHUNK_H = 12;
+/** The faces a player can show. The rules only know them as numbers 1 to 4. */
+export const EMOTES = ['👍', '❤️', '😂', '🆘'];
 const watery = (t: T) => t === T.Water || t === T.Bridge || t === T.Planks;
 
 type G = Phaser.GameObjects.Graphics;
@@ -19,6 +22,7 @@ interface Swoosh { x: number; y: number; angle: number; life: number; max: numbe
 
 export class PlayScene extends Phaser.Scene {
   private heroG: G[] = [];
+  private emoteT: Phaser.GameObjects.Text[] = [];
   private enemyG = new Map<number, G>();
   private chunks: { g: G[]; x: number; y: number; w: number; h: number }[] = [];
   private objG!: G; // things that can change: boulders, vines, gates, crystals, plates, eggs...
@@ -29,6 +33,7 @@ export class PlayScene extends Phaser.Scene {
   private rings: Ring[] = [];
   private swooshes: Swoosh[] = [];
   private clock = 0;
+  private lastNow = 0;
   private hitStop = 0;
   private ended = false;
   private camX = 0;
@@ -39,7 +44,7 @@ export class PlayScene extends Phaser.Scene {
   create() {
     this.heroG = []; this.enemyG.clear(); this.chunks = [];
     this.particles = []; this.rings = []; this.swooshes = [];
-    this.clock = 0; this.hitStop = 0; this.ended = false;
+    this.clock = 0; this.hitStop = 0; this.ended = false; this.lastNow = 0;
 
     const w = session.world;
     for (let cy = 0; cy * CHUNK_H < w.rows; cy++) for (let cx = 0; cx * CHUNK_W < w.cols; cx++) this.drawChunk(cx * CHUNK_W, cy * CHUNK_H);
@@ -48,6 +53,7 @@ export class PlayScene extends Phaser.Scene {
     this.groundFx = this.add.graphics().setDepth(-5);
     this.fx = this.add.graphics().setDepth(9000);
     this.heroG = [this.add.graphics(), this.add.graphics()];
+    this.emoteT = [0, 1].map(() => this.add.text(0, 0, '', { fontSize: '34px', padding: { top: 6, bottom: 6 } }).setOrigin(0.5, 1).setDepth(9400).setVisible(false));
 
     const cam = this.cameras.main;
     cam.setBounds(0, 0, w.cols * TILE, w.rows * TILE);
@@ -105,28 +111,42 @@ export class PlayScene extends Phaser.Scene {
     this.chunks.push({ g: [g, top], x: x0 * TILE, y: y0 * TILE, w: (x1 - x0) * TILE, h: (y1 - y0) * TILE });
   }
 
-  update(_t: number, deltaMs: number) {
+  update() {
     const w = session.world;
+    // Measure real time ourselves: the game engine's own figure is smoothed and runs short when frames are slow.
+    const now = performance.now();
+    const elapsed = Math.min(this.lastNow ? (now - this.lastNow) / 1000 : 1 / 60, 0.1);
+    this.lastNow = now;
     // On a slow phone a frame can take a while. Run the rules in small equal
     // steps so the game keeps its real speed instead of going into slow motion.
-    let frame = Math.min(deltaMs / 1000, 0.1);
+    let frame = elapsed;
     this.clock += frame;
 
     // A few frozen frames when a big hit lands makes it feel heavier.
     if (this.hitStop > 0) { this.hitStop -= frame; frame = 0; }
 
-    while (frame > 0.0001 && w.status === 'play') {
-      const dt = Math.min(frame, 1 / 60);
-      frame -= dt;
-      const inputs = [noInput(), noInput()];
-      inputs[session.player] = session.auto ? botInput(w, session.player, { hunt: true }) : session.input;
-      inputs[1 - session.player] = botInput(w, 1 - session.player, { hunt: session.auto });
-      w.step(dt, inputs);
+    if (online.role === 'guest') {
+      // A guest's phone follows the host. With no connection the game simply waits.
+      guestFrame(w, frame, session.auto ? botInput(w, session.player, { hunt: true }) : session.input);
+    } else {
+      const mate = 1 - session.player;
+      const mine = session.auto ? botInput(w, session.player, { hunt: true }) : session.input;
+      const stepped = frame;
+      while (frame > 0.0001 && w.status === 'play') {
+        const dt = Math.min(frame, 1 / 60);
+        frame -= dt;
+        const inputs = [noInput(), noInput()];
+        inputs[session.player] = mine;
+        // The second animal is the friend if one is connected, otherwise the computer.
+        inputs[mate] = hostRemoteInput(w, mate) ?? botInput(w, mate, { hunt: session.auto });
+        w.step(dt, inputs);
+      }
+      hostAfterFrame(w, session.player, mine, stepped);
     }
     for (const ev of w.events) this.onEvent(ev);
     w.events.length = 0;
 
-    this.updateFx(Math.min(deltaMs / 1000, 0.1));
+    this.updateFx(elapsed);
     this.drawWorld();
     this.followCamera();
 
@@ -349,6 +369,10 @@ export class PlayScene extends Phaser.Scene {
     w.heroes.forEach((h, i) => {
       const g = this.heroG[i];
       g.setVisible(h.state === 'alive');
+      // The little face it is showing, in a bubble above its head.
+      const em = this.emoteT[i], on = h.state === 'alive' && h.emoteT > 0 && h.emote > 0;
+      em.setVisible(on);
+      if (on) em.setText(EMOTES[h.emote - 1] ?? '').setPosition(h.x, h.y - 86 - (h.flying ? 30 : 0) - Math.sin(Math.min(1, (2.5 - h.emoteT) * 4) * Math.PI) * 10).setAlpha(Math.min(1, h.emoteT * 3));
       if (h.state !== 'alive') return;
       if (h.kind === 'trex') drawTrex(g, h, time); else drawUnicorn(g, h, time);
       g.setPosition(h.x, h.y);

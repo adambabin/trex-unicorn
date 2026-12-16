@@ -2,6 +2,7 @@
 // It also reads the keyboard, so the same code feeds the game on any device.
 
 import * as Phaser from 'phaser';
+import { EMOTES } from './play';
 import { LEVELS_PER_MISSION, objectiveText, session } from './session';
 import { GRID_H, GRID_W } from './sim/level';
 import { Hero, T, TILE, TUNE } from './sim/world';
@@ -35,6 +36,11 @@ export class UIScene extends Phaser.Scene {
   private attack: Btn = { x: 0, y: 0, r: 0, label: '', held: false, pointer: -1 };
   private special: Btn = { x: 0, y: 0, r: 0, label: '', held: false, pointer: -1 };
   private ping: Btn = { x: 0, y: 0, r: 0, label: 'COME', held: false, pointer: -1 };
+  private emote: Btn = { x: 0, y: 0, r: 0, label: '', held: false, pointer: -1 };
+  private emoteOpen = false;
+  private emotePick = 0;
+  private emoteHold = 0; // frames left to keep sending the chosen face
+  private emoteLabels: Phaser.GameObjects.Text[] = [];
   private stick = { pointer: -1, ox: 0, oy: 0, x: 0, y: 0 };
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private safe = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -48,6 +54,9 @@ export class UIScene extends Phaser.Scene {
     this.banner = this.add.text(0, 0, '', { ...style, fontSize: '30px', align: 'center', strokeThickness: 6, color: '#fff07a' }).setOrigin(0.5);
     this.level = this.add.text(0, 0, '', { ...style, fontSize: '13px' }).setOrigin(0, 0);
     this.frame = 0;
+    this.emoteOpen = false; this.emoteHold = 0;
+    // Slot 0 is the button itself, slots 1 to 4 are the faces that pop up above it.
+    this.emoteLabels = ['🙂', ...EMOTES].map((e) => this.add.text(0, 0, e, { fontSize: '24px', padding: { top: 4, bottom: 4 } }).setOrigin(0.5));
     this.labels = [0, 1, 2].map(() => this.add.text(0, 0, '', { ...style, fontSize: '16px' }).setOrigin(0.5));
     this.names = [0, 1].map(() => this.add.text(0, 0, '', { ...style, fontSize: '15px' }));
     this.back = [0, 1].map(() => this.add.text(0, 0, '', { ...style, fontSize: '15px', color: '#ffe066' }));
@@ -63,7 +72,7 @@ export class UIScene extends Phaser.Scene {
     this.input.on('pointermove', this.moved, this);
     this.input.on('pointerup', this.up, this);
     this.input.on('pointerupoutside', this.up, this);
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,J,K,L,E,SPACE,SHIFT') as Record<string, Phaser.Input.Keyboard.Key>;
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,J,K,L,E,SPACE,SHIFT,ONE,TWO,THREE,FOUR') as Record<string, Phaser.Input.Keyboard.Key>;
 
     this.layout();
     this.scale.on('resize', this.layout, this);
@@ -85,6 +94,8 @@ export class UIScene extends Phaser.Scene {
     this.attack.r = u * 0.125; this.attack.x = right - this.attack.r; this.attack.y = bottom - u * 0.2;
     this.special.r = u * 0.1; this.special.x = this.attack.x - u * 0.27; this.special.y = bottom - u * 0.13;
     this.ping.r = u * 0.07; this.ping.x = right - this.ping.r; this.ping.y = this.attack.y - u * 0.25;
+    this.emote.r = u * 0.06; this.emote.x = this.ping.x - u * 0.17; this.emote.y = this.ping.y - u * 0.03;
+    this.emoteLabels.forEach((l) => l.setFontSize(Math.round(Math.max(16, u * 0.065))));
     this.hint.setPosition(w / 2, u * 0.025 + this.safe.top).setWordWrapWidth(w * 0.44);
     this.hint.setFontSize(Math.round(Math.max(13, u * 0.038)));
     this.labels.forEach((l) => l.setFontSize(Math.round(Math.max(11, u * 0.034))));
@@ -96,6 +107,15 @@ export class UIScene extends Phaser.Scene {
 
   private down(p: Phaser.Input.Pointer) {
     if (p.wasTouch) session.touch = true;
+    // The faces: tap the smiley to open the row, then tap one.
+    if (this.emoteOpen) {
+      this.emoteOpen = false;
+      for (let i = 0; i < EMOTES.length; i++) {
+        const o = this.emoteSpot(i);
+        if (Math.hypot(p.x - o.x, p.y - o.y) < this.emote.r * 1.25) { this.emotePick = i + 1; this.emoteHold = 12; return; }
+      }
+    }
+    if (this.hit(this.emote, p.x, p.y)) { this.emoteOpen = true; return; }
     for (const b of [this.attack, this.special, this.ping]) {
       if (this.hit(b, p.x, p.y)) { b.held = true; b.pointer = p.id; return; }
     }
@@ -118,6 +138,9 @@ export class UIScene extends Phaser.Scene {
     if (p.id === this.stick.pointer) this.stick.pointer = -1;
   }
 
+  /** Where face number i sits when the row is open: in a line to the left of the smiley button. */
+  private emoteSpot(i: number) { return { x: this.emote.x - (i + 1) * this.emote.r * 2.5, y: this.emote.y }; }
+
   private stickRadius() { return Math.min(this.scale.height, this.scale.width * 0.6) * 0.13; }
 
   update() {
@@ -134,6 +157,8 @@ export class UIScene extends Phaser.Scene {
     inp.attack = this.attack.held || k.J.isDown || k.SPACE.isDown;
     inp.special = this.special.held || k.K.isDown || k.SHIFT.isDown;
     inp.ping = this.ping.held || k.L.isDown || k.E.isDown;
+    const keyFace = k.ONE.isDown ? 1 : k.TWO.isDown ? 2 : k.THREE.isDown ? 3 : k.FOUR.isDown ? 4 : 0;
+    inp.emote = keyFace || (this.emoteHold-- > 0 ? this.emotePick : 0);
     this.draw();
   }
 
@@ -158,6 +183,13 @@ export class UIScene extends Phaser.Scene {
     this.button(this.special, isRex ? 0x8d99ae : 0x7ad3ff, alive ? 1 : 0.3, 0, spReady);
     this.button(this.ping, 0xffffff, 0.8, w.pingT > 0 ? 0.6 : 0);
     [this.attack, this.special, this.ping].forEach((b, i) => this.labels[i].setPosition(b.x, b.y).setText(b.label));
+    this.button(this.emote, 0xffffff, 0.8, 0);
+    this.emoteLabels[0].setPosition(this.emote.x, this.emote.y);
+    for (let i = 0; i < EMOTES.length; i++) {
+      const o = this.emoteSpot(i), l = this.emoteLabels[i + 1];
+      l.setVisible(this.emoteOpen).setPosition(o.x, o.y);
+      if (this.emoteOpen) { g.fillStyle(0x1b1b2f, 0.55); g.fillCircle(o.x, o.y, this.emote.r * 1.1); g.lineStyle(3, 0xffffff, 0.8); g.strokeCircle(o.x, o.y, this.emote.r * 1.1); }
+    }
 
     // Thumb stick, only once a finger has been used.
     if (session.touch) {

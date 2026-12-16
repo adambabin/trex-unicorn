@@ -2,7 +2,7 @@
 
 A two-player co-op game for phones. One player is the T-Rex, the other is the Unicorn, and each can do things the other cannot.
 
-This is the second test build: a full mission of five jungle levels that are different every time, with the computer playing your partner. Playing with a friend online comes next. The full design is in [PLAN.md](PLAN.md).
+This is the third test build: a full mission of five jungle levels that are different every time, played with a friend online or with the computer as your partner. The full design is in [PLAN.md](PLAN.md).
 
 Play it at https://adambabin.github.io/trex-unicorn/
 
@@ -24,6 +24,14 @@ Hold your phone sideways. Pick an animal. Each level tells you its job at the to
 - The little map under your hearts shows the rooms you have visited. A gold arrow points to the way out once it opens.
 - Up to three stars per level: one for finishing, one if nobody ran out of lives, one for beating the target time.
 - Leave part-way and the menu offers to continue the mission from the level you were on.
+
+## Playing with a friend
+
+1. On the menu, tick **Play with a friend online** and pick your animal. The game starts straight away with the computer as your partner.
+2. Tap **Invite** at the bottom of the screen and send the link (or just tell them the 5-letter room code).
+3. Your friend opens the link and taps **Join** (or types the code on the menu). They take over the other animal where the computer left off.
+
+If your friend's connection drops, the computer fills in until they are back. If the host's connection drops, the friend's game waits and reconnects by itself. The smiley button next to COME shows a little face above your animal: 👍 ❤️ 😂 🆘.
 
 ## For development
 

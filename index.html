@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#2f6b3a">
 <title>T-Rex and Unicorn</title>
-<meta name="claude:search" content="T-Rex and Unicorn is a cartoon top-down co-op action game prototype. You pick the T-Rex or the Unicorn and play a mission of five jungle levels that are generated fresh each time, with beetles, snapping plants, wasps and a boss, alongside a computer partner playing the other animal. It uses a thumb stick and three buttons on a phone held sideways, or the keyboard on a laptop. A dungeon crawler in the style of two-character teamwork games.">
+<meta name="claude:search" content="T-Rex and Unicorn is a cartoon top-down co-op action game prototype. You pick the T-Rex or the Unicorn and play a mission of five jungle levels that are generated fresh each time, with beetles, snapping plants, wasps and a boss, alongside a friend online (by room code or invite link) or a computer partner playing the other animal. It uses a thumb stick and three buttons on a phone held sideways, or the keyboard on a laptop. A dungeon crawler in the style of two-character teamwork games.">
 <style>
   html, body { margin: 0; height: 100%; background: #2f6b3a; overflow: hidden; overscroll-behavior: none;
     font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1b1b2f;
@@ -39,6 +39,20 @@
   .btn { font: inherit; font-weight: 700; font-size: 16px; padding: 10px 16px; border-radius: 14px; border: 3px solid #1b1b2f; background: #ffc93c; color: #1b1b2f; cursor: pointer; box-shadow: 0 4px 0 #1b1b2f; }
   .btn.alt { background: #fff; }
   .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #1b1b2f; }
+  .friend { margin-top: clamp(8px, 2.5vh, 16px); font-size: clamp(12px, 3vh, 15px); line-height: 1.4; background: rgba(255,255,255,0.55); border: 3px solid #1b1b2f; border-radius: 16px; padding: 8px 12px; }
+  .friend[hidden] { display: none; }
+  .friend input[type=checkbox] { width: 20px; height: 20px; vertical-align: -4px; margin-right: 4px; }
+  .joinrow { margin-top: 6px; font-weight: 600; }
+  #join-code { font: inherit; font-weight: 700; width: 5.5em; text-align: center; text-transform: uppercase; letter-spacing: 2px; padding: 6px; border: 3px solid #1b1b2f; border-radius: 10px;
+    -webkit-user-select: text; user-select: text; touch-action: manipulation; }
+  .joinrow .btn { padding: 6px 14px; font-size: 14px; }
+  #net-msg { font-weight: 700; }
+  #net-msg:not(:empty) { margin-top: 4px; }
+  #net-chip { position: fixed; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+    background: rgba(27,27,47,0.72); color: #fff; font-weight: 700; font-size: 13px; padding: 5px 10px; border-radius: 12px; white-space: nowrap; z-index: 5; }
+  #net-chip[hidden] { display: none; }
+  #net-chip .btn { padding: 3px 10px; font-size: 13px; box-shadow: none; border-width: 2px; }
+  #invite[hidden] { display: none; }
   #rotate { position: fixed; inset: 0; background: #2f6b3a; color: #fff; display: none; align-items: center; justify-content: center; text-align: center; font-size: 22px; font-weight: 700; padding: 30px; z-index: 10; }
   @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
 </style>
@@ -49,7 +63,7 @@
 <div id="menu" class="screen">
   <div class="panel scroll">
     <h1>T-Rex and Unicorn</h1>
-    <p class="sub">A mission is five jungle levels, different every time. Pick your animal. The computer plays the other one.</p>
+    <p class="sub">A mission is five jungle levels, different every time. Pick your animal. A friend or the computer plays the other one.</p>
     <button id="resume" class="btn" hidden style="margin-bottom:12px"></button>
     <div class="picks">
       <button id="pick-trex" class="pick">
@@ -61,7 +75,13 @@
         <span>Fast and light. JAB pierces in a line and knocks wasps down. Hold FLY to cross water and reach islands.</span>
       </button>
     </div>
-    <p class="help">Phone: left thumb moves, right thumb uses the buttons. COME calls your partner.<br>
+    <div id="friend" class="friend">
+      <label><input type="checkbox" id="with-friend"> <b>Play with a friend online.</b> Tick this, pick your animal, and send them the invite. They get the other animal.</label>
+      <div class="joinrow">Got a room code? <input id="join-code" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button id="join" class="btn alt">Join</button></div>
+      <div id="net-msg"></div>
+    </div>
+    <p class="help">Phone: left thumb moves, right thumb uses the buttons. COME calls your partner. The smiley button shows a little face above your animal.<br>
       Keyboard: WASD or arrows to move · J or Space attack · K or Shift special · L call partner</p>
   </div>
 </div>
@@ -77,6 +97,8 @@
     </div>
   </div>
 </div>
+
+<div id="net-chip" hidden><span id="net-text"></span><button id="invite" class="btn">Invite</button></div>
 
 <div id="rotate">Turn your phone sideways to play 🔄</div>
 <script type="module" src="/src/main.ts"></script>

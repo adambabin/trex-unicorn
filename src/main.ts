@@ -2,8 +2,10 @@
 // sitting on top of the game picture).
 
 import * as Phaser from 'phaser';
+import { cleanCode } from './net';
+import { guestAskNext, hostLevelStarted, hostRoom, inviteLink, joinGame, leave, online } from './online';
 import { PlayScene } from './play';
-import { LEVELS_PER_MISSION, levelWon, newMission, resumeMission, savedMission, session, starsFor, startLevel } from './session';
+import { LEVELS_PER_MISSION, levelWon, newMission, resumeMission, saveMission, savedMission, session, starsFor, startLevel } from './session';
 import { sfx, unlockAudio } from './sfx';
 import type { HeroKind } from './sim/world';
 import { UIScene } from './ui';
@@ -26,6 +28,7 @@ function show() {
   unlockAudio();
   $('menu').hidden = true;
   $('end').hidden = true;
+  $('net-msg').textContent = '';
   if (!game) {
     game = new Phaser.Game({
       type: Phaser.AUTO,
@@ -38,7 +41,7 @@ function show() {
       scene: [PlayScene, UIScene],
     });
     // Handy for testing from the browser console and for automated checks.
-    (window as unknown as Record<string, unknown>).__game = { session, game };
+    (window as unknown as Record<string, unknown>).__game = { session, game, online };
   } else {
     game.scene.start('play');
     game.scene.start('ui');
@@ -53,29 +56,32 @@ let next: () => void = () => {};
 
 session.onEnd = (won) => {
   const w = session.world, m = session.mission;
+  const guest = online.role === 'guest';
   (won ? sfx.win : sfx.lose)();
   $('swap').hidden = true;
+  // A guest's button only asks; the host's phone is the one that moves the game on.
+  const ask = () => { guestAskNext(); $('end-text').textContent = 'Asking the host…'; };
   if (!won) {
     $('end-title').textContent = 'Both down!';
     $('end-text').textContent = 'Stick together and try this level again.';
     $('again').textContent = 'Try again';
-    next = () => { startLevel(); show(); };
+    next = guest ? ask : () => { startLevel(); show(); };
   } else {
     const stars = starsFor(w), level = m.index;
-    const more = levelWon(stars);
+    const more = guest ? level < LEVELS_PER_MISSION : levelWon(stars);
     const line = `${starRow(stars)}  ·  Time ${clock(w.time)} (target ${clock(w.level.par)})`;
     if (more) {
       $('end-title').textContent = `Level ${level} cleared!`;
       $('end-text').textContent = line;
       $('again').textContent = `Level ${level + 1}`;
-      next = () => { startLevel(); show(); };
+      next = guest ? ask : () => { startLevel(); show(); };
     } else {
-      const total = m.stars.reduce((a, b) => a + b, 0);
+      const total = m.stars.reduce((a, b) => a + b, 0) + (guest ? stars : 0);
       $('end-title').textContent = 'Mission complete!';
       $('end-text').textContent = `${line}  ·  ${total} of ${LEVELS_PER_MISSION * 3} stars this mission`;
       $('again').textContent = 'New mission';
-      $('swap').hidden = false;
-      next = () => { newMission(m.kind); show(); };
+      $('swap').hidden = guest;
+      next = guest ? ask : () => { newMission(m.kind); show(); };
     }
   }
   $('end').hidden = false;
@@ -88,21 +94,84 @@ function refreshMenu() {
   if (m) $('resume').textContent = `Continue mission: Level ${m.index} of ${LEVELS_PER_MISSION} as the ${m.kind === 'trex' ? 'T-Rex' : 'Unicorn'}`;
 }
 
+function toMenu(message = '') {
+  leave();
+  $('end').hidden = true;
+  $('net-msg').textContent = message;
+  refreshMenu();
+  $('menu').hidden = false;
+  game?.scene.stop('play'); game?.scene.stop('ui');
+}
+
+// ---- Playing with a friend ----
+
+const friendBox = $('with-friend') as HTMLInputElement;
+const codeBox = $('join-code') as HTMLInputElement;
+let chipNote = ''; // a short message that replaces the status for a moment ("Link copied")
+
+/** The little box at the bottom of the game screen: room code, who is connected, and the invite button. */
+function refreshChip() {
+  const playing = $('menu').hidden;
+  $('net-chip').hidden = online.role === 'none' || !playing;
+  $('net-text').textContent = chipNote || `Room ${online.code} · ${online.status}`;
+  $('invite').hidden = online.role !== 'host' || online.linked;
+  // A guest still on the menu sees how the connection is going there.
+  if (online.role === 'guest' && !playing) $('net-msg').textContent = `Room ${online.code}: ${online.status}`;
+}
+online.onChange = refreshChip;
+online.onLevel = () => { saveMission(); show(); refreshChip(); };
+online.onClosed = (why) => toMenu(why);
+online.onGuestNext = () => { if (!$('end').hidden) next(); };
+session.onLevelStart = hostLevelStarted;
+
+$('invite').addEventListener('click', async () => {
+  const url = inviteLink();
+  try {
+    if (navigator.share) await navigator.share({ title: 'T-Rex and Unicorn', text: `Join my game! Room code ${online.code}`, url });
+    else { await navigator.clipboard.writeText(url); chipNote = 'Invite link copied'; }
+  } catch { chipNote = `Tell your friend the code: ${online.code}`; }
+  refreshChip();
+  setTimeout(() => { chipNote = ''; refreshChip(); }, 2500);
+});
+
+$('join').addEventListener('click', () => {
+  const code = cleanCode(codeBox.value);
+  if (code.length < 5) { $('net-msg').textContent = 'Type the 5-letter room code your friend sees on their screen.'; return; }
+  unlockAudio();
+  joinGame(code);
+});
+
 // For testing: add ?seed=12&level=4 to the address and the animal buttons start that exact level.
 const q = new URLSearchParams(location.search);
 session.auto = q.get('auto') === '1';
 const pick = (kind: HeroKind) => {
+  if (friendBox.checked) hostRoom(); else leave();
   if (q.has('seed') || q.has('level')) newMission(kind, Number(q.get('seed')) || 1, Math.min(LEVELS_PER_MISSION, Math.max(1, Number(q.get('level')) || 1)));
   else newMission(kind);
   show();
+  refreshChip();
 };
 $('pick-trex').addEventListener('click', () => pick('trex'));
 $('pick-unicorn').addEventListener('click', () => pick('unicorn'));
-$('resume').addEventListener('click', () => { const m = savedMission(); if (m) { resumeMission(m); show(); } });
+$('resume').addEventListener('click', () => {
+  const m = savedMission();
+  if (!m) return;
+  if (friendBox.checked) hostRoom(); else leave();
+  resumeMission(m); show(); refreshChip();
+});
 $('again').addEventListener('click', () => next());
 $('swap').addEventListener('click', () => { newMission(session.mission.kind === 'trex' ? 'unicorn' : 'trex'); show(); });
-$('to-menu').addEventListener('click', () => { $('end').hidden = true; refreshMenu(); $('menu').hidden = false; game?.scene.stop('play'); game?.scene.stop('ui'); });
+$('to-menu').addEventListener('click', () => toMenu());
 refreshMenu();
+
+// An invite link carries the room code: fill it in so one tap joins.
+if (q.has('join')) {
+  codeBox.value = cleanCode(q.get('join') || '');
+  $('net-msg').textContent = `You have been invited to room ${codeBox.value}. Tap Join.`;
+  $('join').classList.remove('alt');
+}
+// The test build inside Claude cannot make phone-to-phone connections, so the option is hidden there.
+if (import.meta.env.MODE === 'artifact') $('friend').hidden = true;
 
 // Stop the page itself from scrolling, zooming or showing menus while playing.
 document.addEventListener('contextmenu', (e) => e.preventDefault());
