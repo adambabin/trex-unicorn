@@ -176,27 +176,30 @@ function dizzy(g: G, y: number, time: number) {
   }
 }
 
-export function drawBeetle(g: G, e: Enemy, time: number) {
+/** A beetle. In the Snow the same creature is drawn as a snow crab: orange shell, big claws. */
+export function drawBeetle(g: G, e: Enemy, time: number, snow = false) {
   g.clear();
+  const dark = snow ? 0x8a3324 : 0x2b2d42;
   const warn = e.state === 'windup' ? 0.5 + Math.sin(time * 40) * 0.3 : 0;
   const c = (hex: number) => tint(tint(hex, 0xff3b30, warn), 0xffffff, e.hurt > 0 ? 0.8 : 0);
   const walk = e.state === 'chase' && e.stun <= 0 ? Math.sin(time * 12 + e.id) : 0;
   const rear = e.state === 'windup' ? -6 : 0;
   shadow(g, 50);
-  g.lineStyle(4, c(0x2b2d42), 1);
+  g.lineStyle(4, c(dark), 1);
   for (let i = -1; i <= 1; i++) g.lineBetween(i * 11, -8, i * 14 + walk * 4 * (i === 0 ? -1 : 1), 3);
   g.save();
   g.translateCanvas(0, rear);
-  g.fillStyle(c(0x2b2d42), 1);
+  g.fillStyle(c(dark), 1);
   g.fillEllipse(18, -12, 20, 18); // head
-  g.lineStyle(4, c(0x2b2d42), 1);
+  g.lineStyle(4, c(dark), 1);
   g.lineBetween(24, -16, 34, -24); g.lineBetween(24, -8, 35, -6); // pincers
-  const shell = e.cracked ? 0x9a8fb5 : 0x6a4c93;
+  if (snow) { g.fillStyle(c(0xe8684a), 1); g.fillCircle(36, -26, 7); g.fillCircle(37, -5, 7); } // claws
+  const shell = snow ? (e.cracked ? 0xd9b3a6 : 0xe8684a) : e.cracked ? 0x9a8fb5 : 0x6a4c93;
   g.fillStyle(c(shell), 1);
   g.fillEllipse(-2, -17, 44, 34);
-  g.fillStyle(c(e.cracked ? 0xb5acc9 : 0x8a63c2), 1);
+  g.fillStyle(c(snow ? (e.cracked ? 0xead0c6 : 0xf4a261) : e.cracked ? 0xb5acc9 : 0x8a63c2), 1);
   g.fillEllipse(-6, -23, 24, 13);
-  g.lineStyle(2, c(0x3c2a5c), 1);
+  g.lineStyle(2, c(snow ? 0x8a3324 : 0x3c2a5c), 1);
   g.lineBetween(-2, -33, -2, -1);
   if (e.cracked) {
     g.lineStyle(2.5, 0x2b2d42, 1);
@@ -240,8 +243,10 @@ export function drawPlant(g: G, e: Enemy, time: number) {
   if (e.stun > 0) dizzy(g, -68, time);
 }
 
-export function drawWasp(g: G, e: Enemy, time: number) {
+/** A wasp. In the Snow the same creature is drawn as an ice bat. */
+export function drawWasp(g: G, e: Enemy, time: number, snow = false) {
   g.clear();
+  if (snow) { drawBat(g, e, time); return; }
   const down = e.grounded > 0;
   const warn = e.state === 'windup' ? 0.5 + Math.sin(time * 40) * 0.3 : 0;
   const c = (hex: number) => tint(tint(hex, 0xff3b30, warn), 0xffffff, e.hurt > 0 ? 0.8 : 0);
@@ -265,6 +270,112 @@ export function drawWasp(g: G, e: Enemy, time: number) {
   eye(g, 13, -4, 3.5);
   g.restore();
   if (down) dizzy(g, -30, time);
+}
+
+function drawBat(g: G, e: Enemy, time: number) {
+  const down = e.grounded > 0;
+  const warn = e.state === 'windup' ? 0.5 + Math.sin(time * 40) * 0.3 : 0;
+  const c = (hex: number) => tint(tint(hex, 0xff3b30, warn), 0xffffff, e.hurt > 0 ? 0.8 : 0);
+  const height = down ? 0 : 30 + Math.sin(time * 6 + e.id) * 4;
+  shadow(g, down ? 34 : 24, down ? 0.22 : 0.14);
+  g.save();
+  g.translateCanvas(0, -height - 10);
+  if (down) g.rotateCanvas(2.6); // on its back
+  // Wings: two pointed sails that flap.
+  const flap = down ? 0.2 : Math.sin(time * 22 + e.id);
+  g.fillStyle(c(0x4a5fa8), 1);
+  for (const s of [1, -1]) {
+    g.fillPoints([{ x: 0, y: -4 }, { x: s * 26, y: -14 - flap * 10 }, { x: s * 20, y: -2 - flap * 4 }, { x: s * 24, y: 6 - flap * 4 }, { x: s * 10, y: 2 }, { x: 0, y: 6 }] as Phaser.Math.Vector2[], true);
+  }
+  // Furry body, ears, and frosty tips.
+  g.fillStyle(c(0x6f86d6), 1); g.fillEllipse(0, 0, 20, 22);
+  g.fillTriangle(-8, -8, -6, -20, -1, -9); g.fillTriangle(8, -8, 6, -20, 1, -9);
+  g.fillStyle(c(0xdff3ff), 1); g.fillEllipse(0, 5, 11, 9);
+  eye(g, -4, -3, 3); eye(g, 4, -3, 3);
+  g.fillStyle(0xffffff, 1); g.fillTriangle(-3, 4, -1, 4, -2, 8); g.fillTriangle(1, 4, 3, 4, 2, 8); // fangs
+  g.restore();
+  if (down) dizzy(g, -30, time);
+}
+
+/** A yeti cub (Snow): a ball of pale fur that curls up and rolls at you. */
+export function drawCub(g: G, e: Enemy, time: number) {
+  g.clear();
+  const wind = e.state === 'windup', rolling = e.state === 'strike';
+  const warn = wind ? 0.5 + Math.sin(time * 40) * 0.3 : 0;
+  const c = (hex: number) => tint(tint(hex, 0xff3b30, warn), 0xffffff, e.hurt > 0 ? 0.8 : 0);
+  shadow(g, 44);
+  if (rolling) {
+    // Curled into a ball, spinning.
+    g.save();
+    g.translateCanvas(0, -18);
+    g.rotateCanvas(time * 22);
+    g.fillStyle(c(0x9ec9e8), 1); g.fillCircle(0, 0, 21);
+    g.lineStyle(3, c(0x4f7fb0), 1); g.strokeCircle(0, 0, 21);
+    g.fillStyle(c(0xffffff), 1); g.fillEllipse(-8, -6, 16, 10); g.fillEllipse(9, 8, 12, 8);
+    g.restore();
+    return;
+  }
+  const bob = e.state === 'chase' && e.stun <= 0 ? Math.abs(Math.sin(time * 9 + e.id)) * 3 : 0;
+  const squash = wind ? 5 : 0; // hunkers down before it rolls
+  g.save();
+  g.translateCanvas(0, -bob + squash);
+  // Feet, body, tummy.
+  g.fillStyle(c(0x4f7fb0), 1); g.fillEllipse(-10, -2, 14, 8); g.fillEllipse(10, -2, 14, 8);
+  g.fillStyle(c(0x9ec9e8), 1); g.fillEllipse(0, -20, 40 + squash * 2, 38 - squash * 2);
+  g.lineStyle(3, c(0x4f7fb0), 1); g.strokeEllipse(0, -20, 40 + squash * 2, 38 - squash * 2);
+  g.fillStyle(c(0xffffff), 1); g.fillEllipse(-2, -12, 22, 16);
+  // Little horns and a blue face.
+  g.fillStyle(c(0xfff3c4), 1); g.fillTriangle(-12, -34, -9, -44, -5, -36); g.fillTriangle(12, -34, 9, -44, 5, -36);
+  g.fillStyle(c(0x6fa8dc), 1); g.fillEllipse(6, -26, 22, 16);
+  eye(g, 3, -28, 3.2); eye(g, 11, -28, 3.2);
+  g.lineStyle(2, 0x2b2d42, 1); g.lineBetween(4, -21, 11, -21);
+  g.restore();
+  if (e.stun > 0) dizzy(g, -52, time);
+}
+
+/** The Yeti, the Snow boss. While its armour of ice is whole only the horn can crack it. */
+export function drawYeti(g: G, e: Enemy, time: number) {
+  g.clear();
+  const warn = e.state === 'windup' ? 0.5 + Math.sin(time * 40) * 0.3 : 0;
+  const c = (hex: number) => tint(tint(hex, 0xff3b30, warn), 0xffffff, e.hurt > 0 ? 0.8 : 0);
+  const walk = e.state === 'chase' ? Math.sin(time * 8) : 0;
+  const rear = e.state === 'windup' ? (e.move === 'slam' ? -16 : -6) : 0;
+  const fur = 0xcfe4f5, edge = 0x4f7fb0;
+  shadow(g, 104);
+  // Feet.
+  g.fillStyle(c(edge), 1); g.fillEllipse(-20 + walk * 5, 0, 34, 14); g.fillEllipse(20 - walk * 5, 0, 34, 14);
+  g.save();
+  g.translateCanvas(0, rear);
+  // Arms (raised for a slam), body, head.
+  const lift = e.state === 'windup' && e.move === 'slam' ? -34 : 0;
+  g.fillStyle(c(fur), 1);
+  g.fillEllipse(-44, -40 + lift, 26, 50); g.fillEllipse(44, -40 + lift, 26, 50);
+  g.lineStyle(3, c(edge), 1); g.strokeEllipse(-44, -40 + lift, 26, 50); g.strokeEllipse(44, -40 + lift, 26, 50);
+  g.fillStyle(c(fur), 1); g.fillEllipse(0, -42, 84, 78);
+  g.lineStyle(3, c(edge), 1); g.strokeEllipse(0, -42, 84, 78);
+  g.fillStyle(c(0xffffff), 1); g.fillEllipse(-4, -30, 46, 36);
+  g.fillStyle(c(fur), 1); g.fillEllipse(10, -84, 54, 44);
+  g.lineStyle(3, c(edge), 1); g.strokeEllipse(10, -84, 54, 44);
+  g.fillStyle(c(0xfff3c4), 1); g.fillTriangle(-10, -98, -16, -118, 0, -104); g.fillTriangle(28, -98, 36, -118, 20, -104); // horns
+  g.fillStyle(c(0x6fa8dc), 1); g.fillEllipse(16, -80, 34, 26); // face
+  eye(g, 10, -84, 5); eye(g, 24, -84, 5);
+  g.fillStyle(0xffffff, 1); g.fillTriangle(8, -72, 13, -72, 10, -65); g.fillTriangle(20, -72, 25, -72, 23, -65); // teeth
+  if (!e.cracked) {
+    // Armour of ice: a breastplate and shoulder shards, with a shine.
+    g.fillStyle(0x8fd3f4, 0.85);
+    g.fillPoints([{ x: -30, y: -62 }, { x: 28, y: -62 }, { x: 34, y: -30 }, { x: 0, y: -8 }, { x: -34, y: -30 }] as Phaser.Math.Vector2[], true);
+    g.fillTriangle(-58, -56 + lift, -44, -82 + lift, -30, -56 + lift); g.fillTriangle(58, -56 + lift, 44, -82 + lift, 30, -56 + lift);
+    g.lineStyle(3, 0x4aa3d8, 1);
+    g.strokePoints([{ x: -30, y: -62 }, { x: 28, y: -62 }, { x: 34, y: -30 }, { x: 0, y: -8 }, { x: -34, y: -30 }] as Phaser.Math.Vector2[], true, true);
+    g.fillStyle(0xffffff, 0.6); g.fillEllipse(-12, -48, 20, 9);
+  } else {
+    // The ice has cracked off: a few shards are left, and it looks rattled.
+    g.lineStyle(4, 0x4aa3d8, 1);
+    g.beginPath(); g.moveTo(-26, -58); g.lineTo(-12, -44); g.lineTo(-22, -30); g.strokePath();
+    g.beginPath(); g.moveTo(22, -56); g.lineTo(14, -40); g.lineTo(26, -28); g.strokePath();
+  }
+  g.restore();
+  if (e.stun > 0) dizzy(g, -128, time);
 }
 
 // ---------- The room ----------

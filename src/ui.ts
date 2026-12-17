@@ -337,6 +337,13 @@ export class UIScene extends Phaser.Scene {
       case 'beacons': return `${objectiveText(w)}: ${p.done} of ${p.need}. T-Rex STOMPS the drums, Unicorn JABS the lanterns.`;
       case 'boss': {
         const boss = w.enemies.find((e) => e.kind === 'boss');
+        if (w.level.biome === 'snow') {
+          // The Yeti is the Beetle King the other way round: the horn cracks its armour, not the Stomp.
+          if (boss && boss.awake && boss.cracked) return isRex ? 'Its ice is cracked. Bite now, before it grows back!' : w.powered(me) ? 'Its ice is cracked, and your Rainbow Horn keeps it cracked longer. Jab now!' : 'Its ice is cracked. Jab now, before it grows back!';
+          if (boss && boss.awake) return isRex ? 'The Yeti wears armour of ice. Only your partner\'s horn can crack it. Keep clear of its charge.' : 'JAB the Yeti to crack its armour of ice, then both of you hit it.';
+          if (w.relics.some((r) => !r.taken)) return 'Find the Yeti and beat it. Look for the two relics on the way: they make the fight easier.';
+          return 'Find the Yeti and beat it.';
+        }
         if (boss && boss.awake && boss.cracked && w.powered(me)) return isRex ? 'Its armour is cracked, and stays cracked longer with your Quake Stomp. Bite now!' : 'Its armour is cracked. Your Rainbow Horn hits extra hard. Jab now!';
         if (boss && boss.awake) return boss.cracked ? 'Its armour is cracked. Hit it now!' : isRex ? 'STOMP beside the Beetle King to crack its armour.' : 'The Beetle King is armoured until the T-Rex stomps. Keep clear of its charge.';
         if (w.relics.some((r) => !r.taken)) return 'Find the Beetle King and beat it. Look for the two relics on the way: they make the fight easier.';

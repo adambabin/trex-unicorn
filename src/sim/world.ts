@@ -75,6 +75,10 @@ export const TUNE = {
     chargeWindup: 0.8, chargeSpeed: 380, chargeTime: 0.9, recover: 1.1,
     summonEvery: 15, summonMax: 2,
   },
+  // A yeti cub (Snow only). It pads towards an animal, then curls up and rolls in a
+  // straight line: `windup` is the warning, `rollSpeed` and `rollTime` the roll. Rolling
+  // into a wall leaves it dizzy for `dazed` seconds. Step out of its lane and let it.
+  cub: { hp: 7, speed: 62, radius: 19, trigger: 250, windup: 0.8, rollSpeed: 390, rollTime: 0.85, dazed: 1.8, recover: 0.9 },
   // Relics on the boss level (any animal can pick one up; it powers the animal it belongs to).
   // T-Rex relic: Quake Stomp (wider, and a cracked boss shell stays cracked `shellTime` seconds)
   // and Tail Sweep (Chomp also knocks flying wasps out of the air).
@@ -134,7 +138,7 @@ export interface Enemy {
 }
 
 export type GameEvent =
-  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd' | 'ice'; x: number; y: number }
+  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd' | 'ice' | 'bonk'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
   | { type: 'heroHurt' | 'heroBack' | 'heroGhost' | 'spook' | 'relic'; x: number; y: number; hero: number };
 
@@ -733,7 +737,7 @@ export class World {
       for (const e of this.enemies) {
         const dx = e.x - h.x, dy = e.y - h.y, d = Math.hypot(dx, dy);
         if (d > stompR + e.r || this.isAirborne(e)) continue;
-        if (e.armoured && !e.cracked) {
+        if (e.armoured && !e.cracked && !this.hornCracks(e)) {
           e.cracked = true; e.shell = this.powered(h) ? TUNE.relic.shellTime : TUNE.boss.shellTime;
           this.events.push({ type: 'crack', x: e.x, y: e.y });
         }
@@ -782,7 +786,7 @@ export class World {
     }
 
     if (!h.flying && inp.attack && h.atkCd <= 0) {
-      if (!this.aimAssist(h, k.jabReach * 1.2, (e) => !this.shelled(e))) {
+      if (!this.aimAssist(h, k.jabReach * 1.2, (e) => !this.shelled(e) || this.hornCracks(e))) {
         this.faceNearest(h, [...this.squares(T.Ice), ...this.crystals.filter((c) => !c.active), ...this.beacons.filter((b) => !b.lit && b.kind === 'jab')], k.jabReach * 1.3);
       }
       h.atkCd = k.jabCooldown; h.atkAnim = 0.16; h.pending = 0.04;
@@ -802,7 +806,7 @@ export class World {
       };
       for (const e of this.enemies) {
         if (!inLine(e.x, e.y, e.r)) continue;
-        if (this.shelled(e)) { this.events.push({ type: 'clink', x: e.x, y: e.y - 20 }); continue; }
+        if (this.shelled(e)) { this.hornOnShell(e, h); continue; }
         if (e.kind === 'wasp' && e.grounded <= 0) this.ground(e);
         this.damage(e, k.jabDamage + UPGRADE_EFFECT.damage * h.up.attack + (this.powered(h) ? TUNE.relic.hornBonus : 0), h.fx, h.fy, 150);
       }
@@ -847,7 +851,7 @@ export class World {
     for (const e of this.enemies) {
       const dx = e.x - h.x, dy = e.y - h.y;
       if (Math.hypot(dx, dy) > k.diveRadius + e.r) continue;
-      if (this.shelled(e)) { this.events.push({ type: 'clink', x: e.x, y: e.y - 20 }); continue; }
+      if (this.shelled(e)) { this.hornOnShell(e, h); continue; }
       if (e.kind === 'wasp' && e.grounded <= 0) this.ground(e);
       const n = norm(dx, dy);
       this.damage(e, k.diveDamage + (this.powered(h) ? TUNE.relic.hornBonus : 0), n.x, n.y, 220);
@@ -925,6 +929,21 @@ export class World {
   /** Is its shell still keeping the horn out? A Stomp cracks it; a ghost's spook does the same for a while. */
   shelled(e: Enemy): boolean { return e.armoured && !e.cracked && e.spook <= 0; }
 
+  /**
+   * The Snow boss, the Yeti, wears armour of ice instead of a shell. It is the
+   * other way round from the Beetle King: a Stomp does nothing to it, and the
+   * Unicorn's horn is what cracks it open.
+   */
+  hornCracks(e: Enemy): boolean { return e.kind === 'boss' && this.level.biome === 'snow'; }
+
+  /** The horn lands on something still armoured: it bounces off, unless this is armour the horn cracks. */
+  private hornOnShell(e: Enemy, h: Hero) {
+    if (!this.hornCracks(e)) { this.events.push({ type: 'clink', x: e.x, y: e.y - 20 }); return; }
+    e.cracked = true; e.shell = this.powered(h) ? TUNE.relic.shellTime : TUNE.boss.shellTime;
+    e.awake = true;
+    this.events.push({ type: 'crack', x: e.x, y: e.y });
+  }
+
   private ground(e: Enemy) {
     e.grounded = TUNE.groundedTime;
     e.state = 'idle'; e.t = 0;
@@ -995,6 +1014,7 @@ export class World {
         if (e.kind === 'beetle') this.beetle(e, target, d, dt);
         else if (e.kind === 'plant') this.plant(e, dt);
         else if (e.kind === 'wasp') this.wasp(e, target, dx, dy, d, dt);
+        else if (e.kind === 'cub') this.cub(e, target, dx, dy, d, dt);
         else this.boss(e, target, dx, dy, d, dt);
       }
     } else if (e.state === 'windup' || e.state === 'strike') {
@@ -1087,6 +1107,44 @@ export class World {
       e.state = 'windup'; e.move = 'bite'; e.t = k.windup; e.dx = n.x; e.dy = n.y;
       this.events.push({ type: 'windup', x: e.x, y: e.y, kind: 'wasp' });
     }
+  }
+
+  /** A yeti cub: pads closer, then curls up and rolls in a straight line. Rolling into a wall leaves it dizzy. */
+  private cub(e: Enemy, target: Hero, dx: number, dy: number, d: number, dt: number) {
+    const k = TUNE.cub;
+    e.t -= dt;
+    if (e.state === 'windup') {
+      if (e.t <= 0) { e.state = 'strike'; e.t = k.rollTime; e.hitDone = false; }
+      return;
+    }
+    if (e.state === 'strike') {
+      const fromX = e.x, fromY = e.y;
+      this.move(e, e.dx * k.rollSpeed * dt, e.dy * k.rollSpeed * dt, 'ground');
+      this.leash(e);
+      if (!e.hitDone) {
+        for (const h of this.heroes) {
+          if (h.state === 'alive' && !h.flying && Math.hypot(h.x - e.x, h.y - e.y) < e.r + h.r) { this.hurtHero(h, 1, e.x, e.y); e.hitDone = true; }
+        }
+      }
+      // Hardly moved: it has rolled into a wall (or the edge of its room).
+      if (Math.hypot(e.x - fromX, e.y - fromY) < k.rollSpeed * dt * 0.4) {
+        e.state = 'recover'; e.t = k.recover; e.stun = k.dazed;
+        this.events.push({ type: 'bonk', x: e.x, y: e.y });
+        return;
+      }
+      if (e.t <= 0) { e.state = 'recover'; e.t = k.recover; }
+      return;
+    }
+    if (e.state === 'recover') { if (e.t <= 0) e.state = 'chase'; return; }
+    e.state = 'chase';
+    if (!target.flying && d < k.trigger && this.clearLine(e.x, e.y, target.x, target.y, 'ground')) {
+      const n = norm(dx, dy);
+      e.state = 'windup'; e.move = 'charge'; e.t = k.windup; e.dx = n.x; e.dy = n.y;
+      this.events.push({ type: 'windup', x: e.x, y: e.y, kind: 'cub' });
+      return;
+    }
+    const s = this.steer(e.x, e.y, target.x, target.y, 'ground');
+    if (s) this.move(e, s.x * k.speed * dt, s.y * k.speed * dt, 'ground');
   }
 
   /** The giant beetle: slams the ground when someone is close, charges when they are not, and calls wasps. */
