@@ -10,9 +10,9 @@ import { BIOME_INFO, biomeOpen } from './sim/biomes';
 import { BIOMES, cleanBiome } from './sim/level';
 import { TIERS, cleanTier, highestTier, tierInfo } from './sim/tiers';
 import { UPGRADES, UPGRADE_KEYS, nextCost } from './sim/upgrades';
-import { LEVELS_PER_MISSION, levelLost, levelWon, newMission, resumeMission, saveMission, savedMission, session, starsFor, startLevel } from './session';
+import { LEVELS_PER_MISSION, Mission, levelLost, levelWon, newMission, resumeMission, saveMission, savedMission, session, starsFor, startLevel } from './session';
 import { sfx, unlockAudio } from './sfx';
-import type { HeroKind } from './sim/world';
+import { type HeroKind, noInput } from './sim/world';
 import { UIScene } from './ui';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -33,6 +33,7 @@ function show() {
   unlockAudio();
   $('menu').hidden = true;
   $('end').hidden = true;
+  closePause();
   $('net-msg').textContent = '';
   // Marks that the game itself is on screen: a phone held upright then sees the "turn sideways" card.
   document.body.classList.add('playing');
@@ -66,6 +67,7 @@ session.onEnd = (won) => {
   const guest = online.role === 'guest';
   (won ? sfx.win : sfx.lose)();
   document.body.classList.remove('playing');
+  closePause();
   $('swap').hidden = true;
   // A guest's button only asks; the host's phone is the one that moves the game on.
   const ask = () => { guestAskNext(); $('end-text').textContent = 'Asking the host…'; };
@@ -76,6 +78,7 @@ session.onEnd = (won) => {
     $('again').textContent = 'Try again';
     next = guest ? ask : () => { startLevel(); show(); };
   } else {
+    earlier = null; // a level has been won, so this mission is now the one worth keeping
     const stars = starsFor(w), level = m.index;
     const more = guest ? level < LEVELS_PER_MISSION : levelWon(stars);
     // Both players bank the gems and stars on their own phone.
@@ -155,11 +158,53 @@ function toMenu(message = '') {
   leave();
   document.body.classList.remove('playing');
   $('end').hidden = true;
+  closePause();
   $('net-msg').textContent = message;
   refreshMenu();
   $('menu').hidden = false;
   game?.scene.stop('play'); game?.scene.stop('ui');
 }
+
+// ---- Pausing, and going back to the menu part-way ----
+
+/**
+ * The mission that was saved before an animal button (or Join) was tapped.
+ * A mission still on its first level is worth nothing yet, so leaving it puts
+ * this one back: tapping an animal by accident never costs a mission in progress.
+ */
+let earlier: Mission | null = null;
+
+/** Leaving to the menu: keep the earlier mission if the new one never got past Level 1. */
+function quitToMenu() {
+  const m = session.mission;
+  if (earlier && m.index === 1 && !m.stars.length) { session.mission = earlier; saveMission(); }
+  earlier = null;
+  toMenu();
+}
+
+function openPause() {
+  if (!document.body.classList.contains('playing') || !$('paused').hidden) return;
+  const m = session.mission, friend = online.role === 'guest' || online.linked;
+  session.paused = true;
+  session.input = noInput(); // let go of the stick and buttons, so the animal stands still
+  const keep = earlier && m.index === 1 && !m.stars.length
+    ? `Quitting now keeps your earlier mission (Level ${earlier.index} of ${LEVELS_PER_MISSION} as the ${earlier.kind === 'trex' ? 'T-Rex' : 'Unicorn'}) to continue from the menu.`
+    : `Your mission is saved. Continue it from the menu; this level (${m.index} of ${LEVELS_PER_MISSION}) starts again from the beginning.`;
+  $('paused-text').textContent = (friend ? 'The game keeps going for your friend while this is open. ' : '') + keep
+    + (online.role === 'host' && online.linked ? ' Quitting ends the game for your friend too.' : '')
+    + (online.role === 'guest' ? ' Your friend carries on with the computer.' : '');
+  $('paused').hidden = false;
+}
+function closePause() { session.paused = false; $('paused').hidden = true; }
+
+$('pause').addEventListener('click', openPause);
+$('keep-playing').addEventListener('click', closePause);
+$('quit').addEventListener('click', quitToMenu);
+// Escape opens and closes the pause card on a keyboard.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if ($('paused').hidden) openPause(); else closePause();
+});
 
 // ---- Upgrades and records ----
 
@@ -266,6 +311,7 @@ $('join').addEventListener('click', () => {
   const code = cleanCode(codeBox.value);
   if (code.length < 5) { $('net-msg').textContent = 'Type the 5-letter room code your friend sees on their screen.'; return; }
   unlockAudio();
+  earlier = savedMission();
   joinGame(code);
 });
 
@@ -274,6 +320,7 @@ $('join').addEventListener('click', () => {
 const q = new URLSearchParams(location.search);
 session.auto = q.get('auto') === '1';
 const pick = (kind: HeroKind) => {
+  earlier = savedMission();
   if (friendBox.checked) hostRoom(); else leave();
   newMission(kind,
     q.has('seed') || q.has('level') ? Number(q.get('seed')) || 1 : undefined,
@@ -288,12 +335,13 @@ $('pick-unicorn').addEventListener('click', () => pick('unicorn'));
 $('resume').addEventListener('click', () => {
   const m = savedMission();
   if (!m) return;
+  earlier = null;
   if (friendBox.checked) hostRoom(); else leave();
   resumeMission(m); show(); refreshChip();
 });
 $('again').addEventListener('click', () => next());
 $('swap').addEventListener('click', () => { newMission(session.mission.kind === 'trex' ? 'unicorn' : 'trex'); show(); });
-$('to-menu').addEventListener('click', () => toMenu());
+$('to-menu').addEventListener('click', quitToMenu);
 refreshMenu();
 
 // An invite link carries the room code: fill it in so one tap joins.

@@ -41,6 +41,8 @@ export const session = {
   touch: false,
   /** A short message shown large in the middle of the screen. */
   banner: { text: '', t: 0 },
+  /** The pause card is open. Solo play stops; with a friend connected the game carries on. */
+  paused: false,
   /** For testing: the computer plays both animals (add ?auto=1 to the address). */
   auto: false,
   onEnd: (_won: boolean) => {},

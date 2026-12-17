@@ -73,3 +73,70 @@ test('a friend joins with the room code, they play together, and the computer ta
   expectNoProblems(guestProblems, CHATTER);
   await hostContext.close();
 });
+
+test('at the end of a level both phones move on together, whichever player taps the button', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const phone = { viewport: { width: 844, height: 390 }, hasTouch: true };
+  const hostContext = await browser.newContext(phone), guestContext = await browser.newContext(phone);
+  const host = await hostContext.newPage(), guest = await guestContext.newPage();
+  const hostProblems = await openGame(host, `?${SERVER}&seed=2&level=1`);
+  await host.check('#with-friend');
+  await host.click('#pick-trex');
+  await playing(host);
+  await host.waitForFunction(() => /Waiting for a friend/.test(window.__game.online.status), null, { timeout: 30_000 });
+  const code = await peek(host, (g) => g.online.code as string);
+  const guestProblems = await openGame(guest, `?${SERVER}&join=${code}`);
+  await guest.click('#join');
+  await guest.waitForFunction(() => window.__game?.online.linked === true && window.__game.session.world.time > 0.2, null, { timeout: 60_000 });
+
+  const levelOn = (page: typeof host) => peek(page, (g) => [g.session.world.level.index, g.session.world.status]);
+  /** The host's phone decides the level is won; the friend's phone hears it from the host. */
+  const win = async () => {
+    await peek(host, (g) => { g.session.world.status = 'won'; });
+    for (const page of [host, guest]) await expect(page.locator('#end')).toBeVisible({ timeout: 15_000 });
+  };
+
+  // Level 1 won. The friend taps first: both phones go to Level 2.
+  await win();
+  await expect(guest.locator('#again')).toHaveText('Level 2');
+  await expect(host.locator('#again')).toHaveText('Level 2');
+  await guest.click('#again');
+  for (const page of [host, guest]) {
+    await expect(page.locator('#end')).toBeHidden({ timeout: 15_000 });
+    await page.waitForFunction(() => window.__game.session.world.level.index === 2 && window.__game.session.world.time > 0.2, null, { timeout: 15_000 });
+  }
+  expect(await levelOn(guest)).toEqual(await levelOn(host));
+
+  // Level 2 won. This time the host taps: the friend is brought along without tapping.
+  await win();
+  await host.click('#again');
+  for (const page of [host, guest]) {
+    await expect(page.locator('#end')).toBeHidden({ timeout: 15_000 });
+    await page.waitForFunction(() => window.__game.session.world.level.index === 3 && window.__game.session.world.time > 0.2, null, { timeout: 15_000 });
+  }
+  expect(await peek(guest, (g) => Array.from(g.session.world.level.tiles as Uint8Array).join('')))
+    .toBe(await peek(host, (g) => Array.from(g.session.world.level.tiles as Uint8Array).join('')));
+
+  // Both lose Level 3: whoever taps Try again, both get the same new layout.
+  await peek(host, (g) => { g.session.world.status = 'lost'; });
+  for (const page of [host, guest]) await expect(page.locator('#end-title')).toHaveText('Both ghosts!', { timeout: 15_000 });
+  await guest.click('#again');
+  for (const page of [host, guest]) {
+    await expect(page.locator('#end')).toBeHidden({ timeout: 15_000 });
+    await page.waitForFunction(() => window.__game.session.mission.retry === 1 && window.__game.session.world.status === 'play', null, { timeout: 15_000 });
+  }
+  expect(await peek(guest, (g) => Array.from(g.session.world.level.tiles as Uint8Array).join('')))
+    .toBe(await peek(host, (g) => Array.from(g.session.world.level.tiles as Uint8Array).join('')));
+
+  // The host pauses and quits: the friend is sent back to the menu and told why.
+  await host.click('#pause');
+  await expect(host.locator('#paused-text')).toContainText('ends the game for your friend');
+  await host.click('#quit');
+  await expect(host.locator('#menu')).toBeVisible();
+  await expect(guest.locator('#menu')).toBeVisible({ timeout: 20_000 });
+  await expect(guest.locator('#net-msg')).toContainText('The host ended the game');
+
+  expectNoProblems(hostProblems, CHATTER);
+  expectNoProblems(guestProblems, CHATTER);
+  await hostContext.close(); await guestContext.close();
+});
