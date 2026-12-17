@@ -103,6 +103,20 @@ describe('online play', () => {
   }
 
   for (const guestIdx of [0, 1]) {
+    it(`host and guest agree in the Volcano, stone blocks included, guest as the ${guestIdx ? 'unicorn' : 'T-Rex'}`, () => {
+      // The first Volcano level 2 with a stone-block lock; when the guest is the T-Rex, the guest is the one who shoves.
+      let seed = 1;
+      while (!generateLevel(seed, 2, 1, 0, 'volcano').locks.some((k) => k.type === 'block')) seed++;
+      const r = playOnline(seed, 2, guestIdx, 6, 400, -1, [], 'volcano');
+      expect(r.host.status).toBe('won');
+      expect(r.guest.status).toBe('won');
+      expect(r.host.tiles.includes(T.Block)).toBe(false);
+      expect(Array.from(r.guest.tiles)).toEqual(Array.from(r.host.tiles));
+      expect(r.guest.opened).toEqual(r.host.opened);
+    }, SLOW);
+  }
+
+  for (const guestIdx of [0, 1]) {
     it(`host and guest agree in the Snow, ice walls included, guest as the ${guestIdx ? 'unicorn' : 'T-Rex'}`, () => {
       // Snow seed 1 level 2 has a wall of ice; when the guest is the Unicorn, the guest is the one who shatters it.
       const r = playOnline(1, 2, guestIdx, 6, 400, -1, [], 'snow');

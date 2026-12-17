@@ -2,7 +2,7 @@
 // creatures and the effects.
 
 import * as Phaser from 'phaser';
-import { drawBeacon, drawBeetle, drawBoss, drawCub, drawYeti, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawHeart, drawIce, drawPlant, drawPlate, drawRelic, drawShrine, drawTrex, drawUnicorn, drawVine, drawWasp , palette } from './draw';
+import { drawBeacon, drawBeetle, drawBlock, drawBoss, drawCub, drawYeti, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawHeart, drawIce, drawPlant, drawPlate, drawRelic, drawShrine, drawTrex, drawUnicorn, drawVine, drawWasp , palette } from './draw';
 import { guestFrame, hostAfterFrame, hostRemoteInput, online } from './online';
 import { say as banner, session } from './session';
 import { sfx } from './sfx';
@@ -83,7 +83,7 @@ export class PlayScene extends Phaser.Scene {
     const x1 = Math.min(w.cols, x0 + CHUNK_W), y1 = Math.min(w.rows, y0 + CHUNK_H);
     const g = this.add.graphics().setDepth(-10);
     const top = this.add.graphics().setDepth(-9);
-    const snow = w.level.biome === 'snow', COLORS = palette(w.level.biome);
+    const snow = w.level.biome === 'snow', volcano = w.level.biome === 'volcano', COLORS = palette(w.level.biome);
     let seed = 7 + x0 * 131 + y0 * 977;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) & 0xffff) / 0xffff;
     for (let ty = y0; ty < y1; ty++) {
@@ -99,6 +99,18 @@ export class PlayScene extends Phaser.Scene {
             top.fillStyle(0x2f5f52, 1); top.fillCircle(cx + jx + 6, cy + jy + 8, 16);
             top.fillStyle(COLORS.canopyLight, 1); top.fillEllipse(cx + jx - 3, cy + jy - 8, 40, 26);
             top.fillStyle(0xdcebf7, 1); top.fillEllipse(cx + jx + 6, cy + jy - 3, 18, 9);
+            continue;
+          }
+          if (volcano) {
+            // A spire of black rock with a hot crack down it.
+            const jx = (rnd() - 0.5) * 8, jy = (rnd() - 0.5) * 6;
+            top.fillStyle(COLORS.wall, 1); top.fillCircle(cx + jx, cy + jy + 4, 30);
+            top.fillStyle(COLORS.canopy, 1);
+            top.fillTriangle(cx + jx - 26, cy + jy + 18, cx + jx - 6, cy + jy - 34, cx + jx + 8, cy + jy + 18);
+            top.fillTriangle(cx + jx - 4, cy + jy + 20, cx + jx + 14, cy + jy - 24, cx + jx + 28, cy + jy + 20);
+            top.fillStyle(COLORS.canopyLight, 1);
+            top.fillTriangle(cx + jx - 14, cy + jy + 10, cx + jx - 6, cy + jy - 30, cx + jx - 2, cy + jy + 10);
+            if (rnd() < 0.5) { top.lineStyle(2, 0xff7a1a, 0.9); top.lineBetween(cx + jx + 10, cy + jy - 6, cx + jx + 14, cy + jy + 6); top.lineBetween(cx + jx + 14, cy + jy + 6, cx + jx + 9, cy + jy + 16); }
             continue;
           }
           top.fillStyle(COLORS.canopy, 1); top.fillCircle(cx + (rnd() - 0.5) * 8, cy + (rnd() - 0.5) * 8, 30);
@@ -140,6 +152,15 @@ export class PlayScene extends Phaser.Scene {
             const px = x + 6 + rnd() * 36, py = y + 8 + rnd() * 34;
             if (rnd() < 0.25) { g.fillStyle(0xffffff, 1); g.fillCircle(px, py, 2); }
             else { g.fillStyle(0xc3d5e6, 1); g.fillEllipse(px, py, 12, 4); }
+          }
+          continue;
+        }
+        if (volcano) {
+          // Cracks in the rock, and the odd glowing ember.
+          for (let i = 0; i < 2; i++) {
+            const px = x + 6 + rnd() * 36, py = y + 8 + rnd() * 34;
+            if (rnd() < 0.15) { g.fillStyle(0xff8a2a, 1); g.fillCircle(px, py, 2); }
+            else { g.lineStyle(2, 0x4a3836, 1); g.lineBetween(px, py, px + 8, py + 3); }
           }
           continue;
         }
@@ -291,6 +312,11 @@ export class PlayScene extends Phaser.Scene {
         this.say(ev.x, ev.y - 50, 'too windy!', '#dff3ff');
         this.burst(ev.x, ev.y - 20, 8, 0xffffff, 240, 3, 0);
         break;
+      case 'block':
+        this.say(ev.x, ev.y - 40, 'Shove!', '#ffe066');
+        this.burst(ev.x, ev.y, 16, 0x8f8a94, 260, 8, 500);
+        this.ring(ev.x, ev.y, 8, 50, 0.3, 0xffb347, 4);
+        break;
       case 'bonk':
         this.say(ev.x, ev.y - 50, 'Bonk!', '#ffe066');
         this.burst(ev.x, ev.y - 10, 10, 0xffffff, 200, 5);
@@ -328,7 +354,8 @@ export class PlayScene extends Phaser.Scene {
         this.burst(ev.x, ev.y, 22, 0xc8b68a, 280, 6, 200);
         break;
       case 'splash':
-        this.burst(ev.x, ev.y, 18, 0xbfe6ff, 220, 5);
+        if (w.level.biome === 'volcano') this.say(ev.x, ev.y - 40, 'Hot!', '#ffb347');
+        this.burst(ev.x, ev.y, 18, w.level.biome === 'volcano' ? 0xff8a2a : 0xbfe6ff, 220, 5);
         this.ring(ev.x, ev.y, 6, 40, 0.4, 0xffffff, 3);
         break;
       case 'heroHurt':
@@ -402,7 +429,10 @@ export class PlayScene extends Phaser.Scene {
     const wg = this.waterG, og = this.objG;
     wg.clear(); og.clear();
     const snow = w.level.biome === 'snow', COLORS = palette(w.level.biome);
-    wg.lineStyle(2, 0xffffff, 0.35);
+    const volcano = w.level.biome === 'volcano';
+    const ripple = volcano ? 0xffe08a : 0xffffff, rippleA = volcano ? 0.7 : 0.35; // lava glows instead of glinting
+    const pusher = w.heroes[0];
+    wg.lineStyle(2, ripple, rippleA);
     // Flat things first, so standing things are drawn over them.
     for (const p of w.plates) if (inView(p)) drawPlate(og, p.x, p.y, p.heavy, p.down, time);
     if (inView(w.level.shrine)) drawShrine(og, w.level.shrine.x, w.level.shrine.y, w.heroes.some((h) => h.state === 'ghost'), w.shrineT / TUNE.shrineTime, time);
@@ -416,7 +446,7 @@ export class PlayScene extends Phaser.Scene {
           wg.lineStyle(3, 0xffffff, 0.75);
           wg.lineBetween(x + p, y + 10 + (tx * 7) % 12, x + p + 18, y + 10 + (tx * 7) % 12);
           wg.lineBetween(x + ((p + 40) % (TILE * 2)) - 10, y + 32, x + ((p + 40) % (TILE * 2)) + 6, y + 32);
-          wg.lineStyle(2, 0xffffff, 0.35);
+          wg.lineStyle(2, ripple, rippleA);
         }
         if (t === T.Water || t === T.Bridge) {
           const ox = ((time * 14 + ty * 17 + tx * 31) % TILE);
@@ -431,6 +461,11 @@ export class PlayScene extends Phaser.Scene {
         } else if (t === T.Boulder) drawBoulder(og, x + TILE / 2, y + TILE / 2, ty + tx, snow);
         else if (t === T.Vine) drawVine(og, x + TILE / 2, y + TILE / 2, time, tx + ty, snow);
         else if (t === T.Ice) drawIce(og, x + TILE / 2, y + TILE / 2, time, tx + ty);
+        else if (t === T.Block) {
+          // The block the T-Rex is shoving right now tips over as the shove goes on.
+          const mine = pusher.push > 0 && Math.hypot(x + TILE / 2 - pusher.x, y + TILE / 2 - pusher.y) < pusher.r + TILE / 2 + 14;
+          drawBlock(og, x + TILE / 2, y + TILE / 2, tx + ty, mine ? pusher.push / TUNE.push.time : 0);
+        }
         else if (t === T.Gate) drawGate(og, x + TILE / 2, y + TILE / 2, w.level.tag[ty * w.cols + tx] >= 0);
       }
     }

@@ -51,6 +51,7 @@ export const sfx: Record<string, () => void> = {
   crack: () => { noise(0.18, 0.4, 3500); tone(500, 120, 0.15, 'sawtooth', 0.1); },
   miss: () => { tone(500, 380, 0.08, 'sine', 0.06); },
   grounded: () => { tone(700, 150, 0.25, 'sawtooth', 0.09); },
+  block: () => { noise(0.3, 0.45, 600); tone(70, 45, 0.35, 'sine', 0.35); },
   boulder: () => { noise(0.4, 0.5, 900); tone(90, 40, 0.3, 'sine', 0.3); },
   enemyDead: () => { tone(500, 900, 0.08, 'square', 0.09); tone(900, 1400, 0.1, 'square', 0.08, 0.07); },
   windup: () => { tone(240, 420, 0.18, 'sawtooth', 0.04); },

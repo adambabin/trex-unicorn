@@ -120,7 +120,7 @@ export class HostSync {
       bits(w.beacons.map((b) => b.lit)), w.arenas.map((a) => ARENAS.indexOf(a)).join(''), bits(w.seen), w.exitOpen ? '1' : '0', bits(w.relics.map((r) => r.taken)),
     ].join('|');
     if (objects !== this.sentObjects) { this.sentObjects = objects; snap.o = objects; }
-    if (w.mapV !== this.sentMap) { this.sentMap = w.mapV; snap.m = Array.from(w.tiles).join(''); }
+    if (w.mapV !== this.sentMap) { this.sentMap = w.mapV; snap.m = String.fromCharCode(...Array.from(w.tiles, (t) => 48 + t)); } // one character a square, whatever its number
     return snap;
   }
 
