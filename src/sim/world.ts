@@ -18,6 +18,8 @@ export interface Input {
   ping: boolean; // held
   /** A little face to show above your animal: 0 for none, otherwise 1 to 4. */
   emote?: number;
+  /** The together-only move: Ram for the T-Rex, Shield for the Unicorn. Held. */
+  team?: boolean;
 }
 export const noInput = (): Input => ({ mx: 0, my: 0, attack: false, special: false, ping: false });
 
@@ -50,6 +52,12 @@ export const TUNE = {
   staggerTime: 0.6, staggerRest: 2.5,
   // Speed while an attack is being swung, as a share of normal speed.
   attackSlow: 0.75,
+  // The together-only moves. They only work while both animals are alive and
+  // within `range` of each other, and each has its own `cooldown`.
+  // Ram: the T-Rex charges `ramSpeed` for `ramTime` seconds and cannot be hurt
+  // while it does; enemies in the way take `ramDamage` and are knocked aside.
+  // Shield: the Unicorn gets `shieldHearts` blue hearts that soak up hits for `shieldTime` seconds.
+  team: { range: 250, cooldown: 12, ramSpeed: 620, ramTime: 0.28, ramDamage: 2, ramKnock: 420, shieldHearts: 2, shieldTime: 8 },
   // Every `heartEvery`th beaten enemy leaves a heart behind for `heartLife` seconds.
   heartEvery: 5, heartFirst: 3, heartLife: 20, heartRadius: 34,
   groundedTime: 3.5, // how long a wasp stays on the floor after the horn hits it
@@ -86,6 +94,9 @@ export interface Hero {
   wentOut: boolean; // became a ghost at some point this level
   haunt: number; // ghost: seconds spent so far haunting the thing beside it
   warp: number; // counts each time the rules put this animal somewhere (online play watches it)
+  teamCd: number; teamHeld: boolean; // together-only move: seconds until ready again, and whether its button was already down
+  dash: number; dashX: number; dashY: number; dashHit: number[]; // T-Rex ram: seconds left, direction, enemies already hit
+  shield: number; shieldT: number; // Unicorn shield: blue hearts left, and seconds until they fade
   up: Loadout; // the upgrades this animal's player has bought
   emote: number; emoteT: number; // which face is showing above it, and for how many more seconds
 }
@@ -116,7 +127,7 @@ export interface Enemy {
 }
 
 export type GameEvent =
-  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart'; x: number; y: number }
+  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
   | { type: 'heroHurt' | 'heroDown' | 'heroBack' | 'heroGhost' | 'spook'; x: number; y: number; hero: number };
 
@@ -181,6 +192,7 @@ export class World {
     const hearts = k.hearts + up.hearts;
     return {
       kind, x, y, r: k.radius, fx: 1, fy: 0, hp: hearts, maxHp: hearts, lives: TUNE.lives, up,
+      teamCd: 0, teamHeld: false, dash: 0, dashX: 0, dashY: 0, dashHit: [], shield: 0, shieldT: 0,
       state: 'alive', respawn: 0, inv: 0, hurt: 0, atkCd: 0, atkAnim: 0, pending: -1,
       spCd: 0, spAnim: 0, spPending: -1, flying: false, flyFor: 0, stamina: 1,
       safeX: x, safeY: y, moving: false, wentOut: false, haunt: 0, warp: 0, emote: 0, emoteT: 0,
@@ -501,6 +513,49 @@ export class World {
 
   // ---------- Heroes ----------
 
+  /** Are the two animals close enough (and both alive) for the together-only moves? */
+  together(): boolean {
+    const [a, b] = this.heroes;
+    return a.state === 'alive' && b.state === 'alive' && Math.hypot(a.x - b.x, a.y - b.y) < TUNE.team.range;
+  }
+
+  /** The together-only button: a fresh press starts the Ram or the Shield if the partner is close and the move is ready. */
+  private teamMove(h: Hero, inp: Input) {
+    const pressed = !!inp.team && !h.teamHeld;
+    h.teamHeld = !!inp.team;
+    if (!pressed || h.teamCd > 0 || !this.together()) return;
+    const k = TUNE.team;
+    if (h.kind === 'trex') {
+      if (h.spPending >= 0) return; // not in the middle of a stomp
+      const m = Math.hypot(inp.mx, inp.my);
+      h.dashX = m > 0.15 ? inp.mx / m : h.fx; h.dashY = m > 0.15 ? inp.my / m : h.fy;
+      h.dash = k.ramTime; h.dashHit = []; h.pending = -1;
+      h.inv = Math.max(h.inv, k.ramTime + 0.15);
+      this.events.push({ type: 'ram', x: h.x, y: h.y });
+    } else {
+      h.shield = k.shieldHearts; h.shieldT = k.shieldTime;
+      this.events.push({ type: 'shield', x: h.x, y: h.y });
+    }
+    h.teamCd = k.cooldown;
+  }
+
+  /** The T-Rex mid-ram: it only charges, bowling over whatever it touches. */
+  private updateRam(h: Hero, dt: number) {
+    const k = TUNE.team;
+    h.dash -= dt;
+    h.fx = h.dashX; h.fy = h.dashY; h.moving = true;
+    this.move(h, h.dashX * k.ramSpeed * dt, h.dashY * k.ramSpeed * dt, 'ground');
+    h.safeX = h.x; h.safeY = h.y;
+    for (const e of this.enemies) {
+      if (h.dashHit.includes(e.id) || this.isAirborne(e) || Math.hypot(e.x - h.x, e.y - h.y) > h.r + e.r + 14) continue;
+      h.dashHit.push(e.id);
+      // Knock it sideways out of the way, to whichever side it is already on.
+      const side = (e.x - h.x) * -h.dashY + (e.y - h.y) * h.dashX >= 0 ? 1 : -1;
+      const n = norm(h.dashX * 0.6 - h.dashY * side, h.dashY * 0.6 + h.dashX * side);
+      this.damage(e, e.kind === 'boss' && this.shelled(e) ? TUNE.boss.chipDamage : k.ramDamage, n.x, n.y, k.ramKnock);
+    }
+  }
+
   /** Seconds between Stomps for this T-Rex, after its upgrades. */
   stompCooldown(h: Hero): number { return TUNE.trex.stompCooldown - UPGRADE_EFFECT.stompCooldown * h.up.special; }
   /** Seconds this Unicorn can stay in the air on a full bar, after its upgrades. */
@@ -539,6 +594,11 @@ export class World {
       h.fx = inp.mx / mag; h.fy = inp.my / mag;
     }
     h.moving = mag > 0.15;
+
+    h.teamCd = Math.max(0, h.teamCd - dt);
+    if (h.shield > 0 && (h.shieldT -= dt) <= 0) { h.shield = 0; this.events.push({ type: 'shieldEnd', x: h.x, y: h.y }); }
+    if (h.state === 'alive') this.teamMove(h, inp); else h.teamHeld = !!inp.team;
+    if (h.state === 'alive' && h.dash > 0) { this.updateRam(h, dt); return; }
 
     if (h.state === 'ghost') this.updateGhost(h, inp, mx, my, dt);
     else if (h.kind === 'trex') this.updateTrex(h, inp, mx, my, dt);
@@ -792,8 +852,14 @@ export class World {
   hurtHero(h: Hero, dmg: number, fromX: number, fromY: number) {
     if (h.state !== 'alive' || h.inv > 0) return;
     const idx = this.heroes.indexOf(h);
-    h.hp -= dmg;
     h.inv = TUNE.hurtInvulnerable;
+    if (h.shield > 0) {
+      // Blue shield hearts take the hit instead.
+      h.shield = Math.max(0, h.shield - dmg);
+      this.events.push({ type: h.shield > 0 ? 'shieldHit' : 'shieldEnd', x: h.x, y: h.y });
+      return;
+    }
+    h.hp -= dmg;
     h.hurt = 0.3;
     const n = norm(h.x - fromX, h.y - fromY);
     this.move(h, n.x * 22, n.y * 22, h.flying ? 'fly' : 'ground');
@@ -802,7 +868,7 @@ export class World {
     h.lives = Math.max(0, h.lives - 1);
     h.flying = false; h.pending = -1; h.spPending = -1;
     h.x = h.safeX; h.y = h.safeY;
-    h.atkAnim = 0; h.spAnim = 0; h.haunt = 0;
+    h.atkAnim = 0; h.spAnim = 0; h.haunt = 0; h.dash = 0; h.shield = 0;
     if (h.lives > 0) {
       h.state = 'dead';
       h.respawn = TUNE.respawnTime;

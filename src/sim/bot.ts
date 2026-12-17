@@ -81,6 +81,9 @@ function decide(w: World, idx: number, opt: BotOptions): Input {
     return wander();
   }
 
+  // The Unicorn's together-only Shield: put it up when trouble is close.
+  if (!isRex && me.teamCd <= 0 && me.shield <= 0 && w.together() && w.enemies.some((e) => e.awake && dist(e, me) < 230)) inp.team = true;
+
   // ---- Pick an enemy this animal is good against ----
   let target: Enemy | null = null, best = Infinity;
   const myRoom = w.roomOf(me), mateRoom = mateAlive ? w.roomOf(mate) : -2;
@@ -291,6 +294,12 @@ function fightAsRex(w: World, me: Hero, t: Enemy, d: number, inp: Input, go: (x:
   const danger = t.state === 'windup' && (t.kind === 'plant' || (t.kind === 'boss' && t.move === 'slam') || (t.kind === 'beetle' && t.staggerRest > 0 && d < TUNE.beetle.reach + 12));
   if (danger && d < (t.kind === 'boss' ? TUNE.boss.slamRadius + 40 : TUNE.plant.biteRadius + 20)) { away(me, t, inp); return; }
   const reach = k.chompReach + t.r - 14;
+  // The together-only Ram: charge straight at something a short run away.
+  if (me.teamCd <= 0 && !danger && d > reach + 10 && d < 190 && w.together() && w.clearLine(me.x, me.y, t.x, t.y, 'ground')) {
+    const n = norm(t.x - me.x, t.y - me.y);
+    inp.mx = n.x; inp.my = n.y; inp.team = true;
+    return;
+  }
   if (d > reach) go(t.x, t.y);
   if (d < reach + 12 && !danger) inp.attack = true;
 }

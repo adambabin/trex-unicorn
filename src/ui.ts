@@ -36,7 +36,10 @@ export class UIScene extends Phaser.Scene {
   private attack: Btn = { x: 0, y: 0, r: 0, label: '', held: false, pointer: -1 };
   private special: Btn = { x: 0, y: 0, r: 0, label: '', held: false, pointer: -1 };
   private ping: Btn = { x: 0, y: 0, r: 0, label: 'COME', held: false, pointer: -1 };
+  /** The together-only move. It only lights up while the two animals are close. */
+  private team: Btn = { x: 0, y: 0, r: 0, label: '', held: false, pointer: -1 };
   private emote: Btn = { x: 0, y: 0, r: 0, label: '', held: false, pointer: -1 };
+  private teamTap = 0;
   private emoteOpen = false;
   private emotePick = 0;
   private emoteHold = 0; // frames left to keep sending the chosen face
@@ -57,11 +60,12 @@ export class UIScene extends Phaser.Scene {
     this.emoteOpen = false; this.emoteHold = 0;
     // Slot 0 is the button itself, slots 1 to 4 are the faces that pop up above it.
     this.emoteLabels = ['🙂', ...EMOTES].map((e) => this.add.text(0, 0, e, { fontSize: '24px', padding: { top: 4, bottom: 4 } }).setOrigin(0.5));
-    this.labels = [0, 1, 2].map(() => this.add.text(0, 0, '', { ...style, fontSize: '16px' }).setOrigin(0.5));
+    this.labels = [0, 1, 2, 3].map(() => this.add.text(0, 0, '', { ...style, fontSize: '16px' }).setOrigin(0.5));
     this.names = [0, 1].map(() => this.add.text(0, 0, '', { ...style, fontSize: '15px' }));
     this.back = [0, 1].map(() => this.add.text(0, 0, '', { ...style, fontSize: '15px', color: '#ffe066' }));
-    this.attack.held = this.special.held = this.ping.held = false;
-    this.attack.pointer = this.special.pointer = this.ping.pointer = this.stick.pointer = -1;
+    this.attack.held = this.special.held = this.ping.held = this.team.held = false;
+    this.attack.pointer = this.special.pointer = this.ping.pointer = this.team.pointer = this.stick.pointer = -1;
+    this.team.label = session.player === 0 ? 'RAM' : 'SHIELD';
 
     const isRex = session.player === 0;
     this.attack.label = isRex ? 'CHOMP' : 'JAB';
@@ -72,7 +76,7 @@ export class UIScene extends Phaser.Scene {
     this.input.on('pointermove', this.moved, this);
     this.input.on('pointerup', this.up, this);
     this.input.on('pointerupoutside', this.up, this);
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,J,K,L,E,SPACE,SHIFT,ONE,TWO,THREE,FOUR') as Record<string, Phaser.Input.Keyboard.Key>;
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,J,K,L,E,I,Q,SPACE,SHIFT,ONE,TWO,THREE,FOUR') as Record<string, Phaser.Input.Keyboard.Key>;
 
     this.layout();
     this.scale.on('resize', this.layout, this);
@@ -94,6 +98,7 @@ export class UIScene extends Phaser.Scene {
     this.attack.r = u * 0.125; this.attack.x = right - this.attack.r; this.attack.y = bottom - u * 0.2;
     this.special.r = u * 0.1; this.special.x = this.attack.x - u * 0.27; this.special.y = bottom - u * 0.13;
     this.ping.r = u * 0.07; this.ping.x = right - this.ping.r; this.ping.y = this.attack.y - u * 0.25;
+    this.team.r = u * 0.08; this.team.x = this.special.x - u * 0.05; this.team.y = this.special.y - u * 0.24;
     this.emote.r = u * 0.06; this.emote.x = this.ping.x - u * 0.17; this.emote.y = this.ping.y - u * 0.03;
     this.emoteLabels.forEach((l) => l.setFontSize(Math.round(Math.max(16, u * 0.065))));
     this.hint.setPosition(w / 2, u * 0.025 + this.safe.top).setWordWrapWidth(w * 0.44);
@@ -116,7 +121,9 @@ export class UIScene extends Phaser.Scene {
       }
     }
     if (this.hit(this.emote, p.x, p.y)) { this.emoteOpen = true; return; }
-    for (const b of [this.attack, this.special, this.ping]) {
+    // Even the quickest tap on the together button counts for a few frames, so it is never missed.
+    if (this.hit(this.team, p.x, p.y)) this.teamTap = 4;
+    for (const b of [this.attack, this.special, this.ping, this.team]) {
       if (this.hit(b, p.x, p.y)) { b.held = true; b.pointer = p.id; return; }
     }
     if (p.wasTouch && p.x < this.scale.width * 0.5 && this.stick.pointer < 0) {
@@ -132,7 +139,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   private up(p: Phaser.Input.Pointer) {
-    for (const b of [this.attack, this.special, this.ping]) if (b.pointer === p.id) { b.held = false; b.pointer = -1; }
+    for (const b of [this.attack, this.special, this.ping, this.team]) if (b.pointer === p.id) { b.held = false; b.pointer = -1; }
     if (p.id === this.stick.pointer) this.stick.pointer = -1;
   }
 
@@ -155,6 +162,7 @@ export class UIScene extends Phaser.Scene {
     inp.attack = this.attack.held || k.J.isDown || k.SPACE.isDown;
     inp.special = this.special.held || k.K.isDown || k.SHIFT.isDown;
     inp.ping = this.ping.held || k.L.isDown || k.E.isDown;
+    inp.team = this.team.held || this.teamTap-- > 0 || k.I.isDown || k.Q.isDown;
     const keyFace = k.ONE.isDown ? 1 : k.TWO.isDown ? 2 : k.THREE.isDown ? 3 : k.FOUR.isDown ? 4 : 0;
     inp.emote = keyFace || (this.emoteHold-- > 0 ? this.emotePick : 0);
     this.draw();
@@ -185,7 +193,10 @@ export class UIScene extends Phaser.Scene {
     const spReady = ghost ? (me.haunt > 0 ? me.haunt / TUNE.ghost.hauntTime : 1) : isRex ? 1 - me.spCd / w.stompCooldown(me) : me.stamina;
     this.button(this.special, ghost ? 0xcfe8ff : isRex ? 0x8d99ae : 0x7ad3ff, !alive || (ghost && !canHaunt) ? 0.3 : 1, 0, spReady);
     this.button(this.ping, 0xffffff, 0.8, w.pingT > 0 ? 0.6 : 0);
-    [this.attack, this.special, this.ping].forEach((b, i) => this.labels[i].setPosition(b.x, b.y).setText(b.label));
+    // The together-only move: bright while your partner is close, with a rim that refills as it recharges.
+    const canTeam = w.together();
+    this.button(this.team, isRex ? 0xff9f1c : 0x9be7ff, canTeam ? 1 : 0.3, 0, 1 - me.teamCd / TUNE.team.cooldown);
+    [this.attack, this.special, this.ping, this.team].forEach((b, i) => this.labels[i].setPosition(b.x, b.y).setText(b.label).setAlpha(i === 3 && !canTeam ? 0.45 : 1));
     this.button(this.emote, 0xffffff, 0.8, 0);
     this.emoteLabels[0].setPosition(this.emote.x, this.emote.y);
     for (let i = 0; i < EMOTES.length; i++) {
@@ -330,6 +341,11 @@ export class UIScene extends Phaser.Scene {
     for (let i = 0; i < h.maxHp; i++) {
       const hx = x + dir * (s * 0.5 + i * gap);
       this.heart(hx, hy, s * 0.5, h.state === 'alive' && i < h.hp ? 0xff4d6d : 0x1b1b2f, h.state === 'alive' && i < h.hp ? 1 : 0.45);
+    }
+    // Blue shield hearts sit after the real ones and blink when about to fade.
+    for (let i = 0; i < h.shield; i++) {
+      if (h.shieldT < 2 && Math.floor(h.shieldT * 6) % 2) continue;
+      this.heart(x + dir * (s * 0.5 + (h.maxHp + i) * gap), hy, s * 0.5, 0x56c8ff, 1);
     }
     // Spare lives as small dots.
     const ly = hy + s * 0.95;
