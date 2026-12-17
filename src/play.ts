@@ -20,6 +20,9 @@ interface Particle { x: number; y: number; vx: number; vy: number; life: number;
 interface Ring { x: number; y: number; r0: number; r1: number; life: number; max: number; color: number; width: number }
 interface Swoosh { x: number; y: number; angle: number; life: number; max: number; kind: 'chomp' | 'jab' }
 
+/** True while a touch phone is held upright (the same test the page uses to show the "turn sideways" card). */
+const upright = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
+
 export class PlayScene extends Phaser.Scene {
   private heroG: G[] = [];
   private emoteT: Phaser.GameObjects.Text[] = [];
@@ -124,6 +127,10 @@ export class PlayScene extends Phaser.Scene {
 
     // A few frozen frames when a big hit lands makes it feel heavier.
     if (this.hitStop > 0) { this.hitStop -= frame; frame = 0; }
+
+    // A phone held upright shows a "turn sideways" card over the game. Without a
+    // friend to keep waiting, the level pauses until the phone is turned.
+    if (online.role !== 'guest' && !online.linked && upright.matches) frame = 0;
 
     if (online.role === 'guest') {
       // A guest's phone follows the host. With no connection the game simply waits.

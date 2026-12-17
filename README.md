@@ -8,7 +8,7 @@ Play it at https://adambabin.github.io/trex-unicorn/
 
 ## How to play
 
-Hold your phone sideways. Pick an animal. Each level tells you its job at the top of the screen: defeat every enemy, find the lost eggs, light the beacons, or (on Level 5) beat the Beetle King. When the job is done the way out opens; both animals stand on the glowing pad to finish.
+Hold your phone sideways. (The menus also work with the phone upright, so you can pick an animal or join a friend that way; the game then asks you to turn the phone before you play, and pauses until you do unless a friend is already playing.) Pick an animal. Each level tells you its job at the top of the screen: defeat every enemy, find the lost eggs, light the beacons, or (on Level 5) beat the Beetle King. When the job is done the way out opens; both animals stand on the glowing pad to finish.
 
 | | T-Rex | Unicorn |
 |---|---|---|
