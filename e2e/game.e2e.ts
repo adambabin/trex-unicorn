@@ -243,6 +243,32 @@ test('the computer can play a Snow level on screen, with its crabs, bats and cub
   expectNoProblems(problems);
 });
 
+test('in a windy patch of Snow the FLY button does nothing, and on calm ground it works', async ({ page }) => {
+  const problems = await openGame(page, '?seed=2&level=2&biome=snow');
+  await pick(page, 'unicorn');
+  // This level has both slippery ice and wind painted on it.
+  const kinds = await peek(page, (g) => [1, 2].map((k) => g.session.world.level.ground.filter((x: number) => x === k).length));
+  expect(kinds[0]).toBeGreaterThan(0);
+  expect(kinds[1]).toBeGreaterThan(0);
+  // On the calm ground of the first room, holding FLY takes off.
+  await page.keyboard.down('k'); await page.waitForTimeout(300);
+  expect(await peek(page, (g) => g.session.world.heroes[1].flying)).toBe(true);
+  await page.keyboard.up('k'); await page.waitForTimeout(200);
+  // Put both animals in the middle of the wind (no enemies about) and try again.
+  await page.evaluate(`(() => {
+    const w = window.__game.session.world, l = w.level;
+    w.enemies.length = 0;
+    const i = l.ground.findIndex((g, j) => g === 2 && l.ground[j + 1] === 2 && l.ground[j + l.w] === 2);
+    const x = (i % l.w + 1) * 48, y = (Math.floor(i / l.w) + 1) * 48;
+    w.heroes.forEach((h, k) => { h.x = x + k * 30 - 15; h.y = y; h.safeX = h.x; h.safeY = h.y; h.warp++; });
+  })()`);
+  await page.waitForTimeout(300);
+  await page.keyboard.down('k'); await page.waitForTimeout(400);
+  expect(await peek(page, (g) => g.session.world.heroes[1].flying)).toBe(false);
+  await page.keyboard.up('k');
+  expectNoProblems(problems);
+});
+
 test('the Snow boss level shows the Yeti, and the horn cracks its ice', async ({ page }) => {
   const problems = await openGame(page, '?seed=1&level=5&biome=snow');
   await pick(page, 'unicorn');

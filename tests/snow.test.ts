@@ -1,9 +1,9 @@
-// The Snow biome's own rules: the yeti cub that rolls at you, and the Yeti
-// boss whose armour of ice only the horn can crack.
+// The Snow biome's own rules: the yeti cub that rolls at you, the Yeti boss whose
+// armour of ice only the horn can crack, slippery ice and wind.
 import { describe, expect, it } from 'vitest';
-import { TILE, generateLevel } from '../src/sim/level';
+import { G, T, TILE, generateLevel } from '../src/sim/level';
 import { Enemy, TUNE, World } from '../src/sim/world';
-import { hold, play } from './helpers';
+import { hold, idle, play } from './helpers';
 
 const attack = { attack: true }, special = { special: true };
 
@@ -146,5 +146,126 @@ describe('who lives where', () => {
       cubs += snow.spawns.filter((s) => s.kind === 'cub').length;
     }
     expect(cubs).toBeGreaterThan(20);
+  });
+});
+
+/** An empty Snow level where every square is one kind of ground. */
+function allGround(kind: G): World {
+  const w = snowWorld();
+  w.level.ground.forEach((_, i) => { if (w.level.tiles[i] === T.Floor && w.level.tag[i] < 0) w.level.ground[i] = kind; });
+  return w;
+}
+const right = { mx: 1, my: 0 };
+
+describe('slippery ice', () => {
+  it('a walking animal keeps sliding after the stick is let go, and stops at once on plain ground', () => {
+    for (const who of [0, 1]) {
+      const slide = (kind: G) => {
+        const w = allGround(kind), h = w.heroes[who];
+        w.heroes[1 - who].y -= 150; // out of the way
+        play(w, 0.8, who === 0 ? hold(right) : hold({}, right));
+        const x = h.x;
+        play(w, 0.3, idle);
+        return h.x - x;
+      };
+      expect(slide(G.Plain)).toBe(0);
+      expect(slide(G.Slick)).toBeGreaterThan(15);
+    }
+  });
+
+  it('is slow to get going on, so it takes longer to cross', () => {
+    const far = (kind: G) => { const w = allGround(kind), x = w.heroes[0].x; play(w, 0.3, hold(right)); return w.heroes[0].x - x; };
+    expect(far(G.Slick)).toBeLessThan(far(G.Plain) * 0.7);
+    expect(far(G.Slick)).toBeGreaterThan(0);
+  });
+
+  it('does nothing to a Unicorn flying over it, or to a ghost', () => {
+    const w = allGround(G.Slick), [rex, uni] = w.heroes;
+    play(w, 0.5, hold({}, { ...right, special: true }));
+    expect(uni.flying).toBe(true);
+    const x = uni.x;
+    play(w, 0.2, hold({}, { special: true }));
+    expect(uni.x).toBe(x);
+    rex.inv = 0; w.hurtHero(rex, 99, rex.x, rex.y);
+    play(w, 0.5, hold(right));
+    const gx = rex.x;
+    play(w, 0.2, idle);
+    expect(rex.x).toBe(gx);
+  });
+
+  it('a slide ends when the animal bumps into something', () => {
+    const w = allGround(G.Slick), rex = w.heroes[0];
+    play(w, 6, hold({ mx: -1, my: 0 })); // all the way into the left wall
+    const x = rex.x;
+    play(w, 0.5, idle);
+    expect(rex.x).toBe(x);
+    expect(rex.vx).toBe(0);
+  });
+});
+
+describe('wind', () => {
+  it('the Unicorn cannot take off in it, and the game says so', () => {
+    const w = allGround(G.Wind), uni = w.heroes[1];
+    let gusts = 0;
+    play(w, 1, (world) => { gusts += world.events.filter((e) => e.type === 'gust').length; world.events.length = 0; return hold({}, { special: true })(world); });
+    expect(uni.flying).toBe(false);
+    expect(gusts).toBeGreaterThan(0);
+    expect(uni.stamina).toBe(1);
+  });
+
+  it('flying into it brings the Unicorn down; outside it, flying works as ever', () => {
+    const w = snowWorld(), uni = w.heroes[1];
+    // A wall of wind three squares to the right of the Unicorn.
+    const tx = Math.floor(uni.x / TILE) + 3;
+    for (let ty = 0; ty < w.rows; ty++) if (w.level.tiles[ty * w.cols + tx] === T.Floor) w.level.ground[ty * w.cols + tx] = G.Wind;
+    play(w, 0.3, hold({}, { special: true }));
+    expect(uni.flying).toBe(true);
+    // Fly right, a moment at a time, until something brings it down.
+    for (let i = 0; i < 40 && uni.flying; i++) play(w, 0.05, hold({}, { ...right, special: true }));
+    expect(uni.flying).toBe(false);
+    expect(w.groundAt(uni.x, uni.y)).toBe(G.Wind);
+    // It can walk out the far side and take off again.
+    play(w, 1.5, hold({}, right));
+    play(w, 0.3, hold({}, { special: true }));
+    expect(w.groundAt(uni.x, uni.y)).toBe(G.Plain);
+    expect(uni.flying).toBe(true);
+  });
+
+  it('does not slow or slide the T-Rex', () => {
+    const far = (kind: G) => { const w = allGround(kind), x = w.heroes[0].x; play(w, 0.3, hold(right)); return w.heroes[0].x - x; };
+    expect(far(G.Wind)).toBe(far(G.Plain));
+  });
+});
+
+describe('where the ice and wind are put', () => {
+  it('only in Snow, on open floor, away from water and from things to stand on, and never in the first room', () => {
+    let slick = 0, wind = 0;
+    for (let seed = 1; seed <= 12; seed++) for (let index = 1; index <= 5; index++) {
+      const jungle = generateLevel(seed, index);
+      expect(jungle.ground.some((g) => g !== G.Plain)).toBe(false);
+      const l = generateLevel(seed, index, 1, 0, 'snow');
+      const wetNear = (i: number, d: number) => {
+        for (let oy = -d; oy <= d; oy++) for (let ox = -d; ox <= d; ox++) {
+          const t = l.tiles[i + oy * l.w + ox];
+          if (t === T.Water || t === T.Bridge) return true;
+        }
+        return false;
+      };
+      const things = [...l.start, l.shrine, l.exit, ...l.plates, ...l.crystals, ...l.eggs, ...l.beacons, ...l.relics];
+      l.ground.forEach((g, i) => {
+        if (g === G.Plain) return;
+        if (g === G.Slick) slick++; else wind++;
+        expect(l.tiles[i]).toBe(T.Floor);
+        expect(l.tag[i]).toBe(-1);
+        expect(wetNear(i, g === G.Wind ? 2 : 1)).toBe(false);
+        const x = ((i % l.w) + 0.5) * TILE, y = (Math.floor(i / l.w) + 0.5) * TILE;
+        expect(things.some((p) => Math.abs(p.x - x) < TILE && Math.abs(p.y - y) < TILE)).toBe(false);
+        const room = l.rooms[0];
+        expect(i % l.w >= room.x0 && i % l.w < room.x0 + 15 && Math.floor(i / l.w) >= room.y0 && Math.floor(i / l.w) < room.y0 + 11).toBe(false);
+        if (index === 1) expect(g).toBe(G.Slick); // no wind on Level 1
+      });
+    }
+    expect(slick).toBeGreaterThan(100);
+    expect(wind).toBeGreaterThan(50);
   });
 });

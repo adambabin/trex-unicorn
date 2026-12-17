@@ -2,7 +2,7 @@
 // it only moves numbers around. That lets the tests (and later, the host's
 // phone in online play) run the game without drawing anything.
 
-import { EnemyKind, Level, MoveMode, T, TILE, roomAt, solidTile } from './level';
+import { EnemyKind, G, Level, MoveMode, T, TILE, roomAt, solidTile } from './level';
 import { Loadout, UPGRADE_EFFECT, noUpgrades } from './upgrades';
 import { tierInfo } from './tiers';
 
@@ -85,6 +85,10 @@ export const TUNE = {
   // Unicorn relic: Rainbow Horn (Jab and the landing dive do `hornBonus` more damage).
   relic: { radius: 36, stompRadius: 165, shellTime: 12, hornBonus: 2 },
   wakeDistance: 190,
+  // Snow. On slippery ice a walker only gains or loses speed slowly (`grip` is how
+  // much of the difference it makes up each second). `gustEvery` is how often the
+  // wind says "no" to a Unicorn that keeps trying to fly in it.
+  ice: { grip: 2.4 }, wind: { gustEvery: 0.9 },
   plateRadius: 26, eggRadius: 34, exitRadius: 62, beaconRadius: 26,
 };
 
@@ -100,6 +104,8 @@ export interface Hero {
   atkCd: number; atkAnim: number; pending: number; // pending = time until the attack lands (-1 none)
   spCd: number; spAnim: number; spPending: number;
   flying: boolean; flyFor: number; stamina: number; // stamina 0..1
+  vx: number; vy: number; // walking speed right now, in pixels a second (it only lags behind the stick on slippery ice)
+  gust: number; // seconds until the wind may push this animal down again
   safeX: number; safeY: number; // last spot on solid ground
   moving: boolean;
   wentOut: boolean; // became a ghost at some point this level (costs a star)
@@ -138,7 +144,7 @@ export interface Enemy {
 }
 
 export type GameEvent =
-  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd' | 'ice' | 'bonk'; x: number; y: number }
+  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd' | 'ice' | 'bonk' | 'gust'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
   | { type: 'heroHurt' | 'heroBack' | 'heroGhost' | 'spook' | 'relic'; x: number; y: number; hero: number };
 
@@ -207,7 +213,7 @@ export class World {
       kind, x, y, r: k.radius, fx: 1, fy: 0, hp: hearts, maxHp: hearts, up,
       teamCd: 0, teamHeld: false, dash: 0, dashX: 0, dashY: 0, dashHit: [], shield: 0, shieldT: 0,
       state: 'alive', respawn: 0, inv: 0, hurt: 0, atkCd: 0, atkAnim: 0, pending: -1,
-      spCd: 0, spAnim: 0, spPending: -1, flying: false, flyFor: 0, stamina: 1,
+      spCd: 0, spAnim: 0, spPending: -1, flying: false, flyFor: 0, stamina: 1, vx: 0, vy: 0, gust: 0,
       safeX: x, safeY: y, moving: false, wentOut: false, haunt: 0, warp: 0, emote: 0, emoteT: 0,
     };
   }
@@ -229,6 +235,28 @@ export class World {
   tileAt(tx: number, ty: number): T {
     if (tx < 0 || ty < 0 || tx >= this.cols || ty >= this.rows) return T.Wall;
     return this.tiles[ty * this.cols + tx];
+  }
+
+  /** What is underfoot at this spot: plain ground, slippery ice or wind (see G). */
+  groundAt(x: number, y: number): G {
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    if (tx < 0 || ty < 0 || tx >= this.cols || ty >= this.rows) return G.Plain;
+    return this.level.ground[ty * this.cols + tx];
+  }
+
+  /**
+   * Walk an animal. Normally it goes exactly where the stick points. On slippery
+   * ice its speed only drifts toward what the stick asks, so it keeps sliding
+   * after you let go and is slow to turn. Bumping into something stops the slide.
+   */
+  private walk(h: Hero, wantX: number, wantY: number, dt: number) {
+    if (this.groundAt(h.x, h.y) === G.Slick) {
+      const t = Math.min(1, TUNE.ice.grip * dt);
+      h.vx += (wantX - h.vx) * t; h.vy += (wantY - h.vy) * t;
+    } else { h.vx = wantX; h.vy = wantY; }
+    const x0 = h.x, y0 = h.y;
+    this.move(h, h.vx * dt, h.vy * dt, 'ground');
+    if (dt > 0) { h.vx = (h.x - x0) / dt; h.vy = (h.y - y0) / dt; }
   }
 
   /** Is this square blocked for someone walking (ground) or flying (fly)? */
@@ -697,7 +725,7 @@ export class World {
       h.atkCd = k.chompCooldown; h.atkAnim = 0.24; h.pending = k.chompWindup;
     }
 
-    this.move(h, mx * speed * dt, my * speed * dt, 'ground');
+    this.walk(h, mx * speed, my * speed, dt);
     h.safeX = h.x; h.safeY = h.y;
 
     if (h.pending >= 0 && (h.pending -= dt) < 0) {
@@ -773,7 +801,11 @@ export class World {
   private updateUnicorn(h: Hero, inp: Input, mx: number, my: number, dt: number) {
     const k = TUNE.unicorn;
     const flyTime = this.flyTime(h);
-    const wantFly = inp.special && h.stamina > 0 && (h.flying || h.stamina >= k.flyMinStart / flyTime);
+    // Nobody can fly in the wind: it will not take off there, and flying into it brings it down.
+    const windy = this.groundAt(h.x, h.y) === G.Wind;
+    h.gust = Math.max(0, h.gust - dt);
+    if (windy && inp.special && h.gust <= 0) { h.gust = TUNE.wind.gustEvery; this.events.push({ type: 'gust', x: h.x, y: h.y }); }
+    const wantFly = !windy && inp.special && h.stamina > 0 && (h.flying || h.stamina >= k.flyMinStart / flyTime);
 
     if (wantFly) {
       if (!h.flying) { h.flying = true; h.flyFor = 0; }
@@ -793,7 +825,10 @@ export class World {
     }
 
     const speed = h.flying ? k.flySpeed : h.atkAnim > 0 ? k.speed * TUNE.attackSlow : k.speed;
-    this.move(h, mx * speed * dt, my * speed * dt, h.flying ? 'fly' : 'ground');
+    if (h.flying) { this.move(h, mx * speed * dt, my * speed * dt, 'fly'); h.vx = mx * speed; h.vy = my * speed; }
+    else this.walk(h, mx * speed, my * speed, dt);
+    // Flew into the wind this very moment: down it comes.
+    if (h.flying && this.groundAt(h.x, h.y) === G.Wind) { h.gust = TUNE.wind.gustEvery; this.events.push({ type: 'gust', x: h.x, y: h.y }); this.land(h); }
     if (!this.blocked(h.x, h.y, h.r, 'ground')) { h.safeX = h.x; h.safeY = h.y; }
 
     if (h.pending >= 0 && (h.pending -= dt) < 0) {
@@ -917,7 +952,7 @@ export class World {
     }
     h.x = x; h.y = y; h.safeX = x; h.safeY = y;
     h.state = 'alive'; h.hp = h.maxHp; h.inv = 2; h.stamina = 1; h.respawn = 0;
-    h.haunt = 0; h.flying = false; h.atkCd = 0; h.spCd = 0; h.warp++;
+    h.haunt = 0; h.flying = false; h.atkCd = 0; h.spCd = 0; h.vx = 0; h.vy = 0; h.warp++;
     this.events.push({ type: 'heroBack', x, y, hero: this.heroes.indexOf(h) });
   }
 
