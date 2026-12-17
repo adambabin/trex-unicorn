@@ -4,6 +4,7 @@
 
 import { EnemyKind, Level, MoveMode, T, TILE, roomAt, solidTile } from './level';
 import { Loadout, UPGRADE_EFFECT, noUpgrades } from './upgrades';
+import { tierInfo } from './tiers';
 
 export { T, TILE } from './level';
 export type { EnemyKind, MoveMode } from './level';
@@ -209,7 +210,7 @@ export class World {
 
   spawn(kind: EnemyKind, x: number, y: number, room: number): Enemy {
     const k = TUNE[kind];
-    const hp = Math.round(k.hp * (kind === 'boss' ? 1 + 0.3 * (this.level.tier - 1) : 1));
+    const hp = Math.round(k.hp * (kind === 'boss' ? tierInfo(this.level.tier).boss : 1));
     const e: Enemy = {
       id: this.nextId++, kind, room, x, y, r: k.radius, hp, maxHp: hp,
       armoured: kind === 'beetle' || kind === 'boss', cracked: false, shell: 0, grounded: 0, spook: 0, stun: 0, awake: false,

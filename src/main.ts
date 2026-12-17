@@ -5,7 +5,8 @@ import * as Phaser from 'phaser';
 import { cleanCode } from './net';
 import { guestAskNext, hostLevelStarted, hostRoom, inviteLink, joinGame, leave, online } from './online';
 import { PlayScene } from './play';
-import { GEMS_PER_STAR, buyUpgrade, earnLevel, earnMission, profile } from './profile';
+import { buyUpgrade, chooseTier, earnLevel, earnMission, profile } from './profile';
+import { TIERS, cleanTier, highestTier, tierInfo } from './sim/tiers';
 import { UPGRADES, UPGRADE_KEYS, nextCost } from './sim/upgrades';
 import { LEVELS_PER_MISSION, levelLost, levelWon, newMission, resumeMission, saveMission, savedMission, session, starsFor, startLevel } from './session';
 import { sfx, unlockAudio } from './sfx';
@@ -76,8 +77,12 @@ session.onEnd = (won) => {
     const stars = starsFor(w), level = m.index;
     const more = guest ? level < LEVELS_PER_MISSION : levelWon(stars);
     // Both players bank the gems and stars on their own phone.
-    const gems = earnLevel(level, stars, w.gems, w.time);
-    const line = `${starRow(stars)}  ·  Time ${clock(w.time)} (target ${clock(w.level.par)})  ·  +${gems} 💎 (${w.gems} found, ${stars * GEMS_PER_STAR} for stars)`;
+    const tier = cleanTier(m.tier), openBefore = highestTier(profile.stars);
+    const gems = earnLevel(level, stars, w.gems, w.time, tier);
+    let line = `${starRow(stars)}  ·  Time ${clock(w.time)} (target ${clock(w.level.par)})  ·  +${gems} 💎 (${w.gems} found, ${stars * tierInfo(tier).gemsPerStar} for stars)`;
+    // Those stars may have opened a harder kind of mission.
+    const openNow = highestTier(profile.stars);
+    if (openNow > openBefore) line += `  ·  🔓 ${tierInfo(openNow).name} missions unlocked! Pick them on the menu.`;
     if (more) {
       $('end-title').textContent = `Level ${level} cleared!`;
       $('end-text').textContent = line;
@@ -85,7 +90,7 @@ session.onEnd = (won) => {
       next = guest ? ask : () => { startLevel(); show(); };
     } else {
       const total = m.stars.reduce((a, b) => a + b, 0) + (guest ? stars : 0);
-      earnMission(total);
+      earnMission(total, tier);
       $('end-title').textContent = 'Mission complete!';
       $('end-text').textContent = `${line}  ·  ${total} of ${LEVELS_PER_MISSION * 3} stars this mission`;
       $('again').textContent = 'New mission';
@@ -101,7 +106,27 @@ function refreshMenu() {
   const m = savedMission();
   $('resume').hidden = !m;
   $('wallet').textContent = `💎 ${profile.gems}  ·  ★ ${profile.stars}`;
-  if (m) $('resume').textContent = `Continue mission: Level ${m.index} of ${LEVELS_PER_MISSION} as the ${m.kind === 'trex' ? 'T-Rex' : 'Unicorn'}`;
+  if (m) $('resume').textContent = `Continue ${tierInfo(cleanTier(m.tier)).name} mission: Level ${m.index} of ${LEVELS_PER_MISSION} as the ${m.kind === 'trex' ? 'T-Rex' : 'Unicorn'}`;
+  renderTiers();
+}
+
+/** The row of mission tiers on the menu: the chosen one is yellow, locked ones show the stars they need. */
+function renderTiers() {
+  const box = $('tiers');
+  box.textContent = '';
+  const open = highestTier(profile.stars);
+  TIERS.forEach((t, i) => {
+    const tier = i + 1, b = document.createElement('button');
+    b.id = `tier-${tier}`;
+    b.className = 'btn small' + (tier === profile.tier ? '' : ' alt');
+    b.disabled = tier > open;
+    b.textContent = tier > open ? `🔒 ${t.name} · ★ ${t.stars}` : t.name;
+    b.addEventListener('click', () => { if (chooseTier(tier)) renderTiers(); });
+    box.append(b);
+  });
+  const t = tierInfo(profile.tier), next = TIERS[open];
+  $('tier-note').textContent = (profile.tier === 1 ? 'The ordinary mission.' : `More enemies, a tougher boss, and ${t.gemsPerStar} gems a star instead of ${TIERS[0].gemsPerStar}.`)
+    + (next ? ` ${next.name} opens at ★ ${next.stars} (you have ${profile.stars}).` : '');
 }
 
 function toMenu(message = '') {
@@ -162,7 +187,10 @@ function renderRecords() {
   line('Gems in the bank', `💎 ${profile.gems}`);
   line('Levels cleared', String(profile.levelsWon));
   line('Missions finished', String(profile.missionsWon));
-  line('Best mission', profile.bestMission ? `${profile.bestMission} of ${LEVELS_PER_MISSION * 3} stars` : 'not yet');
+  TIERS.forEach((t, i) => {
+    const best = profile.bestByTier[i], locked = i + 1 > highestTier(profile.stars);
+    line(`Best ${t.name} mission`, best ? `${best} of ${LEVELS_PER_MISSION * 3} stars` : locked ? `🔒 opens at ★ ${t.stars}` : 'not yet');
+  });
   profile.bestTimes.forEach((t, i) => line(`Fastest Level ${i + 1}`, t ? clock(t) : 'not yet'));
   body.append(table);
 }
@@ -210,12 +238,13 @@ $('join').addEventListener('click', () => {
   joinGame(code);
 });
 
-// For testing: add ?seed=12&level=4 to the address and the animal buttons start that exact level.
+// For testing: add ?seed=12&level=4 to the address and the animal buttons start that exact level
+// (and &tier=3 for the hardest tier, whether or not it has been unlocked).
 const q = new URLSearchParams(location.search);
 session.auto = q.get('auto') === '1';
 const pick = (kind: HeroKind) => {
   if (friendBox.checked) hostRoom(); else leave();
-  if (q.has('seed') || q.has('level')) newMission(kind, Number(q.get('seed')) || 1, Math.min(LEVELS_PER_MISSION, Math.max(1, Number(q.get('level')) || 1)));
+  if (q.has('seed') || q.has('level') || q.has('tier')) newMission(kind, Number(q.get('seed')) || 1, Math.min(LEVELS_PER_MISSION, Math.max(1, Number(q.get('level')) || 1)), q.has('tier') ? cleanTier(q.get('tier')) : undefined);
   else newMission(kind);
   show();
   refreshChip();
