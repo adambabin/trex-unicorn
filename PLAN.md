@@ -12,7 +12,7 @@ Status: plan only. Nothing is built yet.
 | View | Angled top-down (Zelda/Hades style). Unicorn "flight" is gliding over pits, water and low walls. No platform jumping. |
 | Art | Everything drawn in code as smooth cartoon shapes with animation. No art files, no licences. |
 | Length | A mission is 5 levels, about 4-5 minutes each, 20-25 minutes total. Progress saves after each level. |
-| Out of lives | The fallen player becomes a ghost helper. Partner can rescue them once per level at a shrine. Both down means retry the level. |
+| Out of hearts | The fallen player becomes a ghost helper for 15 seconds, then comes back beside the partner, as long as the partner is still alive. The shrine brings them back sooner. Both down means retry the level. |
 | Mix | Combat-led: about 60% fighting, 40% teamwork obstacles. |
 | Progression | Missions earn stars and gems that unlock moves, upgrades, biomes and harder tiers. |
 | Solo | A proper computer partner you can direct, good enough to be a real way to play. |
@@ -76,15 +76,16 @@ Teamwork moves, unlocked over time:
 
 Friendly fire is off.
 
-## 5. Lives and the ghost
+## 5. Falling and the ghost
 
-- Each player has 3 lives per level. A life is a set of hearts. Lose all hearts, lose a life, and reappear beside your partner after 3 seconds.
-- Out of lives: you become a **ghost**. A ghost cannot fight or be hurt. It can still do a weak version of its job so the level stays finishable: stand on plates, pull levers, float across gaps to reach switches, and tag enemies so the partner does extra damage to them.
+*(Changed after play-testing: there used to be 3 lives per level, a 3-second wait after losing one, and a ghost only once they were all gone, rescued once per level at the shrine.)*
+
+- There are no lives to count. Lose all your hearts and you become a **ghost** for 15 seconds, then reappear beside your partner with full hearts, as long as your partner is still alive.
+- While a ghost: A ghost cannot fight or be hurt. It can still do a weak version of its job so the level stays finishable: stand on plates, pull levers, float across gaps to reach switches, and tag enemies so the partner does extra damage to them.
 - A ghost cannot break, push, pierce or carry. Where a level needs one of those, the checker makes sure it is still passable (a slower route, or a rescue shrine placed before it).
-- **Rescue shrine**: one per level. The living player stands on it for a few seconds while defending it. The ghost returns with 1 life. Used once.
-- Both players ghosts: the level restarts with a fresh layout of the same difficulty. Mission progress is kept.
-- Lives refill at the start of each level.
-- Difficulty setting changes lives: Relaxed 5, Normal 3, Hard 2. We tune the numbers in playtests.
+- **Rescue shrine**: one per level. The living player stands on it for a few seconds while defending it, and the ghost comes back straight away instead of waiting out the 15 seconds. It works every time.
+- Both players ghosts at once: the level restarts with a fresh layout of the same difficulty. Mission progress is kept.
+- Difficulty setting could change the ghost time (for example Relaxed 10, Normal 15, Hard 25 seconds). We tune the numbers in playtests.
 
 ## 6. How levels are generated
 
@@ -167,7 +168,7 @@ The computer partner plays whichever animal you did not pick.
 - It follows you, fights sensibly, and does its job at locks without being told when the answer is obvious.
 - The Ping button directs it: ping a spot for "go there", ping a lock for "do your thing here", ping an enemy for "attack this".
 - It uses the checker's solution for the level, so it always knows what its job is at each gate.
-- It has lives and becomes a ghost like a person would.
+- It becomes a ghost when it loses all its hearts, like a person would.
 - If a human partner disconnects mid-level, the computer takes over their animal until they rejoin.
 
 This partner is built early because it is also how levels get tested automatically: two computer players run thousands of generated levels overnight and report how often they finish and how long it takes.
@@ -231,8 +232,8 @@ Phase 1 is a web app that can be added to the home screen, like Shanghai. Phase 
 ## 12. Testing
 
 - **Generator tests**: generate thousands of seeds per biome and tier; every one must pass the checker. Run on every change.
-- **Rules tests**: combat numbers, lives, ghost and shrine logic as plain unit tests.
-- **Computer-vs-level runs**: two computer partners play generated missions to measure completion rate, time and lives lost per level. This is how the difficulty table gets tuned.
+- **Rules tests**: combat numbers, ghost and shrine logic as plain unit tests.
+- **Computer-vs-level runs**: two computer partners play generated missions to measure completion rate, time and how often each animal falls per level. This is how the difficulty table gets tuned.
 - **Two-phone tests in the cloud**: two browser windows connected through a local PeerJS server, the method Shanghai's notes describe.
 - **Real devices**: playing across networks (one phone on mobile data) can only be checked on real phones, by you and a friend.
 
@@ -246,7 +247,7 @@ Each step ends with something you can play on your phone.
 3. **Online co-op.** Room codes, host/guest sync, pings and emotes, reconnect with computer takeover.
    *(Built, waiting for a real two-phone test.)* Tick "Play with a friend online", pick an animal, and the game starts straight away with the computer as partner and a room code at the bottom of the screen. The friend joins by invite link or by typing the code, takes over the second animal mid-level, and the computer steps back in if they drop out. The host's phone decides everything except where the guest's own animal stands, which the guest's phone decides so it answers the thumb instantly. Four emote faces sit beside COME. Two differences from the sketch above: everything is sent over one guaranteed channel rather than two kinds (simpler, and fine in testing with 150 ms of lag each way), and if the host drops, the guest's game waits and keeps redialling rather than showing a pause screen. Data use is about 6 KB a second in total, roughly 22 MB an hour, and it only counts against the Metered allowance when the phones cannot connect directly.
 4. **Lives, ghost, shrine, progression, accounts.** Stars, gems, upgrade trees, Firebase save and Google link, record screen.
-   *(Ghost, shrine and the first progression built, waiting for play-testing. Accounts not started.)* Progression so far: every beaten enemy drops 1 gem (the boss 10) and each star is worth 3 more; gems buy three upgrades per animal (hearts, special move, attack) from an Upgrades screen on the menu; a Records screen shows stars, missions and fastest times; all of it is saved on the phone as one small object, ready to be backed up online when accounts are built. Online, each player brings their own upgrades for their animal. Not built from section 9: stars unlocking biomes and tiers (nothing to unlock until step 5), the teamwork moves, and scaling enemies to the pair's upgrades. An animal with no lives left becomes a ghost: it cannot fight or be hurt, floats over water, weighs down plates, SPOOKs enemies (for 5 seconds they lose their shell or their height and take 1 extra damage) and can HAUNT. One rescue shrine per level, about half-way along the route: the living animal stands on it for 4 seconds and the ghost returns with one life, once. Both ghosts restarts the level with a new layout and the same goal. One change from section 5: there, a ghost "cannot break, push, pierce or carry" and the checker was to guarantee another way round. Instead a ghost can do its animal's job slowly, by holding HAUNT and staying still for 2.5 seconds beside a boulder, vine, crystal or beacon. That guarantees no level can become impossible, with no extra checker rules, and gives the ghost more to do. If it makes being a ghost too comfortable, the time is one number to raise. The "defend the shrine" idea (enemies arriving while you stand on it) is not in yet.
+   *(Ghost, shrine and the first progression built, waiting for play-testing. Accounts not started.)* Progression so far: every beaten enemy drops 1 gem (the boss 10) and each star is worth 3 more; gems buy three upgrades per animal (hearts, special move, attack) from an Upgrades screen on the menu; a Records screen shows stars, missions and fastest times; all of it is saved on the phone as one small object, ready to be backed up online when accounts are built. Online, each player brings their own upgrades for their animal. Not built from section 9: stars unlocking biomes and tiers (nothing to unlock until step 5), the teamwork moves, and scaling enemies to the pair's upgrades. An animal that loses all its hearts becomes a ghost for 15 seconds and then comes back beside its partner, as long as the partner is still alive (there are no lives to count any more): it cannot fight or be hurt, floats over water, weighs down plates, SPOOKs enemies (for 5 seconds they lose their shell or their height and take 1 extra damage) and can HAUNT. One rescue shrine per level, about half-way along the route: the living animal stands on it for 4 seconds and the ghost comes back straight away, as often as needed. Both ghosts restarts the level with a new layout and the same goal. One change from section 5: there, a ghost "cannot break, push, pierce or carry" and the checker was to guarantee another way round. Instead a ghost can do its animal's job slowly, by holding HAUNT and staying still for 2.5 seconds beside a boulder, vine, crystal or beacon. That guarantees no level can become impossible, with no extra checker rules, and gives the ghost more to do. If it makes being a ghost too comfortable, the time is one number to raise. The "defend the shrine" idea (enemies arriving while you stand on it) is not in yet.
    *(Combat pass, from play-test feedback that fights were "tap and hope": built, waiting for play-testing.)* Wind-ups are longer (beetle 0.65 s, plant 0.8 s, wasp 0.7 s) and the red circle is now exactly the area that gets hit, with a countdown fill and a "!" over the enemy. A hit that lands during a wind-up cancels the attack, once per enemy every 2.5 seconds; a braced enemy is not shoved back. The T-Rex's bite reaches further than a plant's snap and attacking slows an animal less. Every fifth beaten enemy drops a heart. Target feel: fair but tense, no new buttons. A dodge move was considered and left out; it could become an unlock later.
    *(Together moves: built, waiting for play-testing.)* A third action button that only works while both animals are alive and within 250 px of each other: RAM for the T-Rex (0.28 s invulnerable charge, 2 damage and a sideways shove to enemies in the way) and SHIELD for the Unicorn (2 blue hearts for 8 s). 12 s recharge each, available from the start. This is the first of the "teamwork moves" from section 4, added at the owner's request to reward staying together.
 5. **Snow and Volcano, bosses, sound, polish.** Tiers, difficulty settings, tutorial level.

@@ -165,8 +165,7 @@ export class PlayScene extends Phaser.Scene {
 
   private followCamera() {
     const w = session.world, cam = this.cameras.main;
-    const me = w.heroes[session.player], mate = w.heroes[1 - session.player];
-    const focus = me.state !== 'dead' ? me : mate;
+    const focus = w.heroes[session.player];
     // Look a little ahead of where the player is facing.
     const tx = focus.x + focus.fx * 50, ty = focus.y + focus.fy * 30;
     this.camX += (tx - this.camX) * 0.08;
@@ -277,7 +276,6 @@ export class PlayScene extends Phaser.Scene {
         this.burst(ev.x, ev.y - 24, 8, 0xff6b6b, 180, 4);
         if (ev.hero === session.player) { cam.shake(140, 0.008); cam.flash(120, 255, 80, 80); }
         break;
-      case 'heroDown': this.burst(ev.x, ev.y - 20, 22, 0xffffff, 220, 6, 0); break;
       case 'windup': if (ev.kind !== 'boss') this.say(ev.x, ev.y - 54, '!', '#ff5a4d'); break;
       case 'stagger':
         this.say(ev.x, ev.y - 60, 'Stopped!', '#fff07a');
@@ -293,8 +291,8 @@ export class PlayScene extends Phaser.Scene {
       case 'heroGhost':
         this.burst(ev.x, ev.y - 20, 26, 0xcfe8ff, 200, 6, -60);
         this.ring(ev.x, ev.y, 10, 80, 0.7, 0xcfe8ff, 5);
-        if (ev.hero === session.player) banner('You are a ghost!', 2.5);
-        else banner(w.shrineUsed ? 'Your partner is a ghost!\nIt can still spook enemies for you.' : 'Your partner is a ghost!\nStand on the shrine to bring them back.', 4);
+        if (ev.hero === session.player) banner(`You are a ghost!\nBack in ${TUNE.ghostTime} seconds if your partner holds on.`, 3);
+        else banner('Your partner is a ghost!\nStay alive, or stand on the shrine to bring them back sooner.', 4);
         break;
       case 'spook': this.ring(ev.x, ev.y, 14, TUNE.ghost.spookRadius, 0.35, 0xcfe8ff, 6); this.say(ev.x, ev.y - 70, 'Boo!', '#cfe8ff'); break;
       case 'shrine':
@@ -338,7 +336,7 @@ export class PlayScene extends Phaser.Scene {
     wg.lineStyle(2, 0xffffff, 0.35);
     // Flat things first, so standing things are drawn over them.
     for (const p of w.plates) if (inView(p)) drawPlate(og, p.x, p.y, p.heavy, p.down, time);
-    if (inView(w.level.shrine)) drawShrine(og, w.level.shrine.x, w.level.shrine.y, w.shrineUsed, w.heroes.some((h) => h.state === 'ghost'), w.shrineT / TUNE.shrineTime, time);
+    if (inView(w.level.shrine)) drawShrine(og, w.level.shrine.x, w.level.shrine.y, w.heroes.some((h) => h.state === 'ghost'), w.shrineT / TUNE.shrineTime, time);
     if (inView(w.level.exit)) drawExit(og, w.level.exit.x, w.level.exit.y, w.exitOpen, time);
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
@@ -397,7 +395,7 @@ export class PlayScene extends Phaser.Scene {
     }
     // A ring under the animal you control, and the stomp reach while winding up.
     const me = w.heroes[session.player];
-    if (me.state !== 'dead') { gf.lineStyle(3, 0xfff07a, me.state === 'ghost' ? 0.5 : 0.9); gf.strokeEllipse(me.x, me.y + 4, me.r * 2.6, me.r * 1.1); }
+    gf.lineStyle(3, 0xfff07a, me.state === 'ghost' ? 0.5 : 0.9); gf.strokeEllipse(me.x, me.y + 4, me.r * 2.6, me.r * 1.1);
     // While the two are close enough for the together-only moves, a soft gold thread joins them.
     if (w.together()) {
       const [a, b] = w.heroes;
@@ -432,12 +430,10 @@ export class PlayScene extends Phaser.Scene {
     // Heroes.
     w.heroes.forEach((h, i) => {
       const g = this.heroG[i];
-      g.setVisible(h.state !== 'dead');
       // The little face it is showing, in a bubble above its head.
-      const em = this.emoteT[i], on = h.state !== 'dead' && h.emoteT > 0 && h.emote > 0;
+      const em = this.emoteT[i], on = h.emoteT > 0 && h.emote > 0;
       em.setVisible(on);
       if (on) em.setText(EMOTES[h.emote - 1] ?? '').setPosition(h.x, h.y - 86 - (h.flying ? 30 : 0) - Math.sin(Math.min(1, (2.5 - h.emoteT) * 4) * Math.PI) * 10).setAlpha(Math.min(1, h.emoteT * 3));
-      if (h.state === 'dead') return;
       if (h.kind === 'trex') drawTrex(g, h, time); else drawUnicorn(g, h, time);
       if (Math.abs(h.fx) > 0.2) g.setScale(h.fx < 0 ? -1 : 1, 1);
       if (h.state === 'ghost') {

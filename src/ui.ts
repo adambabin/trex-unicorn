@@ -183,15 +183,14 @@ export class UIScene extends Phaser.Scene {
 
     // Buttons.
     const isRex = session.player === 0;
-    const alive = me.state !== 'dead';
     const ghost = me.state === 'ghost';
     // A ghost's two buttons do different things, so they are renamed and turn pale.
     this.attack.label = ghost ? 'SPOOK' : isRex ? 'CHOMP' : 'JAB';
     this.special.label = ghost ? 'HAUNT' : isRex ? 'STOMP' : 'FLY';
-    this.button(this.attack, ghost ? 0xcfe8ff : isRex ? 0xe76f51 : 0xffc93c, alive ? 1 : 0.3, me.atkCd > 0.12 ? 0.5 : 0);
+    this.button(this.attack, ghost ? 0xcfe8ff : isRex ? 0xe76f51 : 0xffc93c, 1, me.atkCd > 0.12 ? 0.5 : 0);
     const canHaunt = ghost && w.hauntTargets(me).length > 0;
     const spReady = ghost ? (me.haunt > 0 ? me.haunt / TUNE.ghost.hauntTime : 1) : isRex ? 1 - me.spCd / w.stompCooldown(me) : me.stamina;
-    this.button(this.special, ghost ? 0xcfe8ff : isRex ? 0x8d99ae : 0x7ad3ff, !alive || (ghost && !canHaunt) ? 0.3 : 1, 0, spReady);
+    this.button(this.special, ghost ? 0xcfe8ff : isRex ? 0x8d99ae : 0x7ad3ff, ghost && !canHaunt ? 0.3 : 1, 0, spReady);
     this.button(this.ping, 0xffffff, 0.8, w.pingT > 0 ? 0.6 : 0);
     // The together-only move: bright while your partner is close, with a rim that refills as it recharges.
     const canTeam = w.together();
@@ -221,9 +220,9 @@ export class UIScene extends Phaser.Scene {
     }
 
     // Arrows at the edge of the screen: to a partner who is out of view, and to the way out once it opens.
-    if (mate.state !== 'dead') this.arrow(mate.x, mate.y, session.player === 0 ? 0xffb3d1 : 0x56b860);
-    // While one of you is a ghost and the shrine is unused, a pale arrow points to it.
-    if (!w.shrineUsed && w.heroes.some((h) => h.state === 'ghost')) this.arrow(w.level.shrine.x, w.level.shrine.y, 0xcfe8ff);
+    this.arrow(mate.x, mate.y, session.player === 0 ? 0xffb3d1 : 0x56b860);
+    // While one of you is a ghost, a pale arrow points to the shrine.
+    if (w.heroes.some((h) => h.state === 'ghost')) this.arrow(w.level.shrine.x, w.level.shrine.y, 0xcfe8ff);
     if (w.exitOpen) this.arrow(w.level.exit.x, w.level.exit.y, 0xffd23f);
 
     this.drawMap(left, top + u * 0.2, u);
@@ -273,13 +272,12 @@ export class UIScene extends Phaser.Scene {
     }
     // The rescue shrine, once its room has been seen: a small pale cross.
     const sr = w.roomOf(l.shrine);
-    if (!w.shrineUsed && sr >= 0 && w.seen[sr]) {
+    if (sr >= 0 && w.seen[sr]) {
       const sx = x + (l.shrine.x / (w.cols * TILE)) * GRID_W * (cw + gap), sy = y0 + (l.shrine.y / (w.rows * TILE)) * GRID_H * (ch + gap);
       g.fillStyle(0x1b1b2f, 1); g.fillRect(sx - 2.5, sy - 5, 5, 10); g.fillRect(sx - 5, sy - 2.5, 10, 5);
       g.fillStyle(0xcfe8ff, 1); g.fillRect(sx - 1.2, sy - 4, 2.4, 8); g.fillRect(sx - 4, sy - 1.2, 8, 2.4);
     }
     w.heroes.forEach((h, i) => {
-      if (h.state === 'dead') return;
       const px = x + (h.x / (w.cols * TILE)) * GRID_W * (cw + gap), py = y0 + (h.y / (w.rows * TILE)) * GRID_H * (ch + gap);
       g.fillStyle(0x1b1b2f, 1); g.fillCircle(px, py, i === session.player ? 4.5 : 3.5);
       g.fillStyle(i === 0 ? 0x56b860 : 0xff8fc8, 1); g.fillCircle(px, py, i === session.player ? 3 : 2.2);
@@ -292,13 +290,12 @@ export class UIScene extends Phaser.Scene {
     const mate = w.heroes[1 - session.player];
     if (me.state === 'ghost') {
       if (w.hauntTargets(me).length) return 'Hold HAUNT and stay still to do your job here, ghost-style.';
-      return w.shrineUsed ? 'You are a ghost: SPOOK enemies so your partner can hurt them.' : 'You are a ghost: SPOOK enemies. Your partner can bring you back at the shrine (pale arrow).';
+      return `You are a ghost: SPOOK enemies for your partner. Back in ${Math.ceil(me.respawn)} if your partner stays alive.`;
     }
     if (mate.state === 'ghost') {
       const s = w.level.shrine;
-      if (!w.shrineUsed && Math.hypot(me.x - s.x, me.y - s.y) < 300) return 'Stand on the shrine for a few seconds to bring your partner back.';
-      if (!w.shrineUsed) return 'Your partner is a ghost. Follow the pale arrow to the shrine to bring them back.';
-      return 'Your partner is a ghost. It can spook enemies for you and haunt obstacles. Stay alive!';
+      if (Math.hypot(me.x - s.x, me.y - s.y) < 300) return 'Stand on the shrine for a few seconds to bring your partner back now.';
+      return `Your partner is a ghost, back in ${Math.ceil(mate.respawn)}. Stay alive! The shrine (pale arrow) brings them back sooner.`;
     }
     const room = w.roomOf(me);
     if (room >= 0 && w.arenas[room] === 'locked') {
@@ -347,14 +344,10 @@ export class UIScene extends Phaser.Scene {
       if (h.shieldT < 2 && Math.floor(h.shieldT * 6) % 2) continue;
       this.heart(x + dir * (s * 0.5 + (h.maxHp + i) * gap), hy, s * 0.5, 0x56c8ff, 1);
     }
-    // Spare lives as small dots.
+    // A ghost shows how long until it comes back.
     const ly = hy + s * 0.95;
-    for (let i = 0; i < TUNE.lives; i++) {
-      g.fillStyle(i < h.lives ? 0xfff07a : 0x1b1b2f, i < h.lives ? 1 : 0.45);
-      g.fillCircle(x + dir * (s * 0.3 + i * s * 0.65), ly, s * 0.2);
-    }
-    back.setFontSize(Math.round(Math.max(11, u * 0.032))).setOrigin(right ? 1 : 0, 0).setPosition(x + dir * (TUNE.lives * s * 0.65 + s * 0.3), ly - s * 0.35);
-    back.setText(h.state === 'dead' ? `back in ${Math.ceil(h.respawn)}` : h.state === 'ghost' ? 'ghost' : '');
+    back.setFontSize(Math.round(Math.max(11, u * 0.032))).setOrigin(right ? 1 : 0, 0).setPosition(x, ly - s * 0.35);
+    back.setText(h.state === 'ghost' ? `ghost · back in ${Math.ceil(h.respawn)}` : '');
   }
 
   private heart(x: number, y: number, r: number, color: number, alpha: number) {
