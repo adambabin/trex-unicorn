@@ -5,7 +5,7 @@ import * as Phaser from 'phaser';
 import { EMOTES } from './play';
 import { tierInfo } from './sim/tiers';
 import { LEVELS_PER_MISSION, objectiveText, session } from './session';
-import { GRID_H, GRID_W } from './sim/level';
+import { G, GRID_H, GRID_W } from './sim/level';
 import { Hero, T, TILE, TUNE } from './sim/world';
 
 /** Space to keep clear of the phone's notch and rounded corners, in game pixels. */
@@ -318,6 +318,10 @@ export class UIScene extends Phaser.Scene {
 
     // Is there a lock close by? Say who can open it.
     const near = (o: { x: number; y: number }, d = 260) => Math.hypot(o.x - me.x, o.y - me.y) < d;
+    // Snow underfoot: say what the ice and the wind do the first moments you are on them.
+    const under = w.groundAt(me.x, me.y);
+    if (under === G.Wind && !isRex) return 'Too windy to fly here! Walk through the wind, then take off again.';
+    if (under === G.Slick && !(me.kind === 'unicorn' && me.flying)) return isRex ? 'Slippery ice! You keep sliding, so turn early.' : 'Slippery ice! You keep sliding, so turn early. Or FLY over it.';
     // A relic close by: each animal fetches the other's.
     const relic = w.relics.find((r) => !r.taken && near(r, 320));
     if (relic && relic.kind === 'trex') return isRex ? 'That amber relic is yours, but it is across the water. Your partner can fly over and grab it for you.' : 'FLY over the water and grab the amber relic. It powers up the T-Rex\'s Stomp and bite.';

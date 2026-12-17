@@ -23,6 +23,13 @@ export type Biome = 'jungle' | 'snow';
 export const BIOMES: readonly Biome[] = ['jungle', 'snow'];
 /** Turn anything (a saved value, a word from another phone) into a real biome. */
 export const cleanBiome = (v: unknown): Biome => (v === 'snow' ? 'snow' : 'jungle');
+/**
+ * What is underfoot on a floor square. It never blocks anyone, so it lives in its
+ * own list (`Level.ground`) beside the map instead of being a kind of square.
+ * Slick: frozen ground that anyone walking slides on. Wind: a cold gust that
+ * nobody can fly in. Both are only found in the Snow.
+ */
+export enum G { Plain = 0, Slick = 1, Wind = 2 }
 export type ObjectiveType = 'clear' | 'eggs' | 'beacons' | 'boss';
 
 /** Is a square of this kind blocked for a walker (ground) or a flyer (fly)? */
@@ -47,6 +54,7 @@ export interface Level {
   biome: Biome;
   w: number; h: number;
   tiles: Uint8Array;
+  ground: Uint8Array; // what is underfoot on each square (see G): plain, slippery ice or wind
   tag: Int16Array; // which lock a boulder, vine, ice, gate or bridge square belongs to (-1 none)
   rooms: Room[];
   cellRoom: Int8Array; // room id for each grid cell, -1 if empty
@@ -626,10 +634,44 @@ function build(rng: Rng, seed: number, index: number, tier: number, attempt: num
     }
   }
 
+  // 13. Snow only: patches of slippery ice and windy zones on open floor. They block
+  //     nobody, and they use dice of their own, so nothing above changes.
+  const ground = new Uint8Array(w * h);
+  if (biome === 'snow') {
+    const dice = makeRng(Math.floor(rng.next() * 4294967296)); // the very last use of the level's own dice
+    const things = [...start, shrine, centre(exitSpot), ...plates, ...crystals, ...eggs, ...beacons, ...relics].map((p) => ({ x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) }));
+    // Is there water (or a bridge-to-be) within `d` squares?
+    const wet = (x: number, y: number, d: number) => {
+      for (let oy = -d; oy <= d; oy++) for (let ox = -d; ox <= d; ox++) {
+        const t = tiles[at(Math.min(w - 1, Math.max(0, x + ox)), Math.min(h - 1, Math.max(0, y + oy)))];
+        if (t === T.Water || t === T.Bridge) return true;
+      }
+      return false;
+    };
+    for (const r of rooms) {
+      if (r.role === 'entrance') continue; // the first room stays plain, to learn the controls in
+      const roll = dice.next();
+      // About four rooms in ten get ice and two in ten get wind (no wind on Level 1).
+      const kind = roll < 0.42 ? G.Slick : roll < 0.64 && index > 1 ? G.Wind : G.Plain;
+      const pw = 4 + dice.int(4), ph = 3 + dice.int(3);
+      const px = r.x0 + 2 + dice.int(ROOM_W - 3 - pw), py = r.y0 + 2 + dice.int(ROOM_H - 3 - ph);
+      if (kind === G.Plain) continue;
+      for (let y = py; y < py + ph; y++) for (let x = px; x < px + pw; x++) {
+        const i = at(x, y);
+        if (tiles[i] !== T.Floor || tag[i] >= 0) continue;
+        if (things.some((q) => Math.abs(q.x - x) <= 1 && Math.abs(q.y - y) <= 1)) continue;
+        // Ice stays a square back from water so nobody slides in. Wind stays two
+        // back, so the Unicorn always has calm ground to take off from at a shore.
+        if (wet(x, y, kind === G.Wind ? 2 : 1)) continue;
+        ground[i] = kind;
+      }
+    }
+  }
+
   const spent = spawns.reduce((s, e) => s + ENEMY_COST[e.kind], 0);
   const par = Math.round(rooms.length * 22 + spent * 5 + locks.length * 8 + (objective === 'boss' ? 45 : 0));
   return {
-    seed, index, tier, attempt, biome, w, h, tiles, tag, rooms, cellRoom, locks, spawns, crystals, plates, eggs, beacons,
+    seed, index, tier, attempt, biome, w, h, tiles, ground, tag, rooms, cellRoom, locks, spawns, crystals, plates, eggs, beacons,
     exit: centre(exitSpot), shrine, relics, start, objective, budget: spent, par,
   };
 }

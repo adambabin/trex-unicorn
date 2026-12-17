@@ -7,6 +7,7 @@ import { guestFrame, hostAfterFrame, hostRemoteInput, online } from './online';
 import { say as banner, session } from './session';
 import { sfx } from './sfx';
 import { botInput } from './sim/bot';
+import { G as Ground } from './sim/level';
 import { Enemy, GameEvent, T, TILE, TUNE, noInput } from './sim/world';
 
 /** The map is painted in blocks of this many squares, so blocks off screen can be skipped. */
@@ -115,6 +116,24 @@ export class PlayScene extends Phaser.Scene {
         }
         g.fillStyle((tx + ty) % 2 ? COLORS.grassA : COLORS.grassB, 1);
         g.fillRect(x, y, TILE, TILE);
+        const under = w.level.ground[ty * w.cols + tx];
+        if (under === Ground.Slick) {
+          // Slippery ice: a glassy blue sheet with white skate marks.
+          g.fillStyle(0x9fd8f2, 1); g.fillRoundedRect(x + 1, y + 1, TILE - 2, TILE - 2, 7);
+          g.fillStyle(0xc9ecfb, 1); g.fillRoundedRect(x + 5, y + 5, TILE - 10, TILE - 16, 6);
+          g.lineStyle(2, 0xffffff, 0.9);
+          const sx = x + 8 + rnd() * 14, sy = y + 12 + rnd() * 20;
+          g.lineBetween(sx, sy, sx + 14, sy - 6); g.lineBetween(sx + 6, sy + 8, sx + 16, sy + 4);
+          continue;
+        }
+        if (under === Ground.Wind) {
+          // Windy ground: swept bare and grey-blue, with little arrows. The moving streaks are drawn each frame.
+          g.fillStyle(0xb4c3d6, 1); g.fillRect(x, y, TILE, TILE);
+          g.lineStyle(2, 0x8497b0, 0.8);
+          g.lineBetween(x + 12, y + 16, x + 30, y + 16); g.lineBetween(x + 24, y + 11, x + 30, y + 16); g.lineBetween(x + 24, y + 21, x + 30, y + 16);
+          g.lineBetween(x + 18, y + 34, x + 36, y + 34); g.lineBetween(x + 30, y + 29, x + 36, y + 34); g.lineBetween(x + 30, y + 39, x + 36, y + 34);
+          continue;
+        }
         if (snow) {
           // Soft dips in the snow and the odd sparkle.
           for (let i = 0; i < 2; i++) {
@@ -268,6 +287,10 @@ export class PlayScene extends Phaser.Scene {
         this.burst(ev.x, ev.y, 16, w.level.biome === 'snow' ? 0xffffff : 0x8d99ae, 260, 8, 500);
         break;
       case 'vine': this.burst(ev.x, ev.y, 12, w.level.biome === 'snow' ? 0x8fbfc4 : 0x3d9a4a, 220, 6, 400); break;
+      case 'gust':
+        this.say(ev.x, ev.y - 50, 'too windy!', '#dff3ff');
+        this.burst(ev.x, ev.y - 20, 8, 0xffffff, 240, 3, 0);
+        break;
       case 'bonk':
         this.say(ev.x, ev.y - 50, 'Bonk!', '#ffe066');
         this.burst(ev.x, ev.y - 10, 10, 0xffffff, 200, 5);
@@ -387,6 +410,14 @@ export class PlayScene extends Phaser.Scene {
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = w.tileAt(tx, ty), x = tx * TILE, y = ty * TILE;
+        if (w.level.ground[ty * w.cols + tx] === Ground.Wind) {
+          // White streaks racing across, so the wind looks like wind.
+          const p = (time * 150 + ty * 29 + tx * 13) % (TILE * 2) - TILE / 2;
+          wg.lineStyle(3, 0xffffff, 0.75);
+          wg.lineBetween(x + p, y + 10 + (tx * 7) % 12, x + p + 18, y + 10 + (tx * 7) % 12);
+          wg.lineBetween(x + ((p + 40) % (TILE * 2)) - 10, y + 32, x + ((p + 40) % (TILE * 2)) + 6, y + 32);
+          wg.lineStyle(2, 0xffffff, 0.35);
+        }
         if (t === T.Water || t === T.Bridge) {
           const ox = ((time * 14 + ty * 17 + tx * 31) % TILE);
           wg.lineBetween(x + 8, y + ox, x + 20, y + ox);
