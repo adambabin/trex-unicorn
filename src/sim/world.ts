@@ -25,7 +25,7 @@ export const noInput = (): Input => ({ mx: 0, my: 0, attack: false, special: fal
 export const TUNE = {
   trex: {
     hearts: 4, speed: 150, radius: 22,
-    chompReach: 80, chompArc: 1.15, chompDamage: 3, chompCooldown: 0.55, chompWindup: 0.09,
+    chompReach: 96, chompArc: 1.15, chompDamage: 3, chompCooldown: 0.55, chompWindup: 0.09,
     stompRadius: 125, stompDamage: 1, stompCooldown: 3.5, stompWindup: 0.28, stompStun: 1.1,
   },
   unicorn: {
@@ -44,10 +44,21 @@ export const TUNE = {
   // The rescue shrine: the living animal stands on it this long to bring a ghost back, once per level.
   shrineTime: 4, shrineRadius: 46,
   hurtInvulnerable: 1.0,
+  // A hit that lands while an enemy is winding up cancels its attack and leaves
+  // it dazed for `staggerTime`. The same enemy cannot be interrupted again for
+  // `staggerRest` seconds, so its next attack has to be stepped away from.
+  staggerTime: 0.6, staggerRest: 2.5,
+  // Speed while an attack is being swung, as a share of normal speed.
+  attackSlow: 0.75,
+  // Every `heartEvery`th beaten enemy leaves a heart behind for `heartLife` seconds.
+  heartEvery: 5, heartFirst: 3, heartLife: 20, heartRadius: 34,
   groundedTime: 3.5, // how long a wasp stays on the floor after the horn hits it
-  beetle: { hp: 10, speed: 68, radius: 20, windup: 0.45, recover: 0.75, reach: 58 },
-  plant: { hp: 8, radius: 20, trigger: 95, biteRadius: 102, windup: 0.6, recover: 1.3 },
-  wasp: { hp: 5, speed: 120, radius: 14, standOff: 150, windup: 0.5, dashSpeed: 430, dashTime: 0.45, recover: 1.2 },
+  // Enemy attacks. `windup` is the warning time before the attack lands. A bite
+  // hits any animal whose middle is inside the red circle drawn on the floor
+  // (`reach` for beetles, `biteRadius` for plants), so the circle never lies.
+  beetle: { hp: 10, speed: 68, radius: 20, windup: 0.65, recover: 0.75, reach: 78 },
+  plant: { hp: 8, radius: 20, trigger: 112, biteRadius: 100, windup: 0.8, recover: 1.3 },
+  wasp: { hp: 5, speed: 120, radius: 14, standOff: 150, windup: 0.7, dashSpeed: 430, dashTime: 0.45, recover: 1.2 },
   boss: {
     hp: 70, speed: 55, radius: 40, shellTime: 6, chipDamage: 1,
     slamTrigger: 120, slamRadius: 140, slamWindup: 0.75,
@@ -101,10 +112,11 @@ export interface Enemy {
   vx: number; vy: number; // knockback
   summon: number;
   bounty: number; // gems it is worth when beaten
+  staggerRest: number; // seconds until a hit can interrupt its wind-up again
 }
 
 export type GameEvent =
-  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem'; x: number; y: number }
+  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
   | { type: 'heroHurt' | 'heroDown' | 'heroBack' | 'heroGhost' | 'spook'; x: number; y: number; hero: number };
 
@@ -128,6 +140,9 @@ export class World {
   shrineUsed = false;
   /** Gems collected so far this level. Both players get them if the level is won. */
   gems = 0;
+  /** Hearts lying on the floor, waiting to be picked up. `t` is the seconds left before each fades. */
+  hearts: { x: number; y: number; t: number }[] = [];
+  private beaten = 0;
   /** Doorway squares each fight room has shut, so exactly those are reopened afterwards. */
   private arenaGates = new Map<number, number[]>();
   heroes: Hero[] = [];
@@ -178,7 +193,7 @@ export class World {
     const e: Enemy = {
       id: this.nextId++, kind, room, x, y, r: k.radius, hp, maxHp: hp,
       armoured: kind === 'beetle' || kind === 'boss', cracked: false, shell: 0, grounded: 0, spook: 0, stun: 0, awake: false,
-      state: 'idle', move: 'bite', t: 0, dx: 0, dy: 0, hitDone: false, fx: -1, hurt: 0, vx: 0, vy: 0, summon: TUNE.boss.summonEvery * 0.5, bounty: kind === 'boss' ? 10 : 1,
+      state: 'idle', move: 'bite', t: 0, dx: 0, dy: 0, hitDone: false, fx: -1, hurt: 0, vx: 0, vy: 0, summon: TUNE.boss.summonEvery * 0.5, bounty: kind === 'boss' ? 10 : 1, staggerRest: 0,
     };
     this.enemies.push(e);
     return e;
@@ -442,6 +457,16 @@ export class World {
       e.taken = true;
       this.events.push({ type: 'egg', x: e.x, y: e.y });
     }
+    // Hearts on the floor: a hurt animal that walks over one gets a heart back.
+    for (const drop of this.hearts) {
+      drop.t -= this.lastDt;
+      const taker = alive.find((h) => h.hp < h.maxHp && !h.flying && Math.hypot(h.x - drop.x, h.y - drop.y) < TUNE.heartRadius);
+      if (!taker) continue;
+      taker.hp++;
+      drop.t = 0;
+      this.events.push({ type: 'heart', x: drop.x, y: drop.y });
+    }
+    if (this.hearts.some((d) => d.t <= 0)) this.hearts = this.hearts.filter((d) => d.t > 0);
     const p = this.progress();
     if (!this.exitOpen && p.done >= p.need) {
       this.exitOpen = true;
@@ -585,7 +610,7 @@ export class World {
     const k = TUNE.trex;
     let speed = k.speed;
     if (h.spPending >= 0) speed = 0; // rooted while winding up a stomp
-    else if (h.atkAnim > 0) speed *= 0.55;
+    else if (h.atkAnim > 0) speed *= TUNE.attackSlow;
 
     if (inp.special && h.spCd <= 0 && h.spPending < 0 && h.pending < 0) {
       h.spCd = this.stompCooldown(h); h.spAnim = k.stompWindup + 0.25; h.spPending = k.stompWindup;
@@ -684,7 +709,7 @@ export class World {
       h.atkCd = k.jabCooldown; h.atkAnim = 0.16; h.pending = 0.04;
     }
 
-    const speed = h.flying ? k.flySpeed : h.atkAnim > 0 ? k.speed * 0.6 : k.speed;
+    const speed = h.flying ? k.flySpeed : h.atkAnim > 0 ? k.speed * TUNE.attackSlow : k.speed;
     this.move(h, mx * speed * dt, my * speed * dt, h.flying ? 'fly' : 'ground');
     if (!this.blocked(h.x, h.y, h.r, 'ground')) { h.safeX = h.x; h.safeY = h.y; }
 
@@ -824,13 +849,25 @@ export class World {
     e.hp -= dmg + (e.spook > 0 ? TUNE.ghost.spookBonus : 0);
     e.hurt = 0.18;
     e.awake = true;
-    if (e.kind !== 'plant' && e.kind !== 'boss') { e.vx += nx * knock; e.vy += ny * knock; }
     this.events.push(e.hp > 0 ? { type: 'hit', x: e.x, y: e.y, kind: e.kind } : { type: 'enemyDead', x: e.x, y: e.y, kind: e.kind });
     if (e.hp <= 0 && e.bounty > 0) {
       this.gems += e.bounty;
       e.bounty = 0; // two hits landing at once must not pay twice
       this.events.push({ type: 'gem', x: e.x, y: e.y });
+      this.beaten++;
+      if (this.beaten % TUNE.heartEvery === TUNE.heartFirst % TUNE.heartEvery) {
+        this.hearts.push({ x: e.x, y: e.y, t: TUNE.heartLife });
+        this.events.push({ type: 'heartDrop', x: e.x, y: e.y });
+      }
     }
+    // Caught mid wind-up: the attack is called off.
+    if (e.hp > 0 && e.state === 'windup' && e.kind !== 'boss' && e.staggerRest <= 0) {
+      e.state = 'recover'; e.t = TUNE.staggerTime; e.staggerRest = TUNE.staggerRest;
+      this.events.push({ type: 'stagger', x: e.x, y: e.y });
+    }
+    // Hits shove most enemies back, except one that has braced itself to attack
+    // (otherwise hammering the button would push every bite out of reach).
+    if (e.kind !== 'plant' && e.kind !== 'boss' && e.state !== 'windup') { e.vx += nx * knock; e.vy += ny * knock; }
   }
 
   /** The hero this enemy should go for: the nearest one in its room that it can actually hurt. */
@@ -848,6 +885,7 @@ export class World {
   private updateEnemy(e: Enemy, dt: number) {
     e.hurt = Math.max(0, e.hurt - dt);
     e.spook = Math.max(0, e.spook - dt);
+    e.staggerRest = Math.max(0, e.staggerRest - dt);
     const mode: MoveMode = this.isAirborne(e) ? 'fly' : 'ground';
     if (e.vx || e.vy) {
       this.move(e, e.vx * dt, e.vy * dt, mode);
@@ -893,7 +931,7 @@ export class World {
     if (e.state === 'windup') {
       if (e.t <= 0) {
         for (const h of this.heroes) {
-          if (!h.flying && Math.hypot(h.x - e.x, h.y - e.y) < k.reach + h.r) this.hurtHero(h, 1, e.x, e.y);
+          if (!h.flying && Math.hypot(h.x - e.x, h.y - e.y) < k.reach) this.hurtHero(h, 1, e.x, e.y);
         }
         e.state = 'recover'; e.t = k.recover;
       }
@@ -913,16 +951,16 @@ export class World {
   private plant(e: Enemy, dt: number) {
     const k = TUNE.plant;
     e.t -= dt;
-    const near = (range: number) => this.heroes.filter((h) => h.state === 'alive' && !h.flying && Math.hypot(h.x - e.x, h.y - e.y) < range + h.r);
+    const near = (range: number) => this.heroes.filter((h) => h.state === 'alive' && !h.flying && Math.hypot(h.x - e.x, h.y - e.y) < range);
     if (e.state === 'windup') {
       if (e.t <= 0) {
-        for (const h of near(k.biteRadius - 17)) this.hurtHero(h, 1, e.x, e.y);
+        for (const h of near(k.biteRadius)) this.hurtHero(h, 1, e.x, e.y);
         e.state = 'recover'; e.t = k.recover;
       }
       return;
     }
     if (e.state === 'recover') { if (e.t <= 0) e.state = 'idle'; return; }
-    const prey = near(k.trigger - 17)[0];
+    const prey = near(k.trigger)[0];
     if (prey) {
       e.fx = prey.x > e.x ? 1 : -1;
       e.state = 'windup'; e.move = 'bite'; e.t = k.windup;

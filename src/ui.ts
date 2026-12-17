@@ -295,7 +295,7 @@ export class UIScene extends Phaser.Scene {
       const here = w.enemies.filter((e) => e.room === room);
       if (isRex && here.length && here.every((e) => w.isAirborne(e))) return `Wasps fly too high to bite. Your partner must knock them down. ${n} left`;
       if (!isRex && here.length && here.every((e) => w.shelled(e))) return `Your horn bounces off shells until the T-Rex stomps them. ${n} left`;
-      return `Ambush! Beat everything here to open the doors: ${n} left`;
+      return `Ambush! Stay out of the red circles, or hit an enemy as it winds up to stop it: ${n} left`;
     }
     if (w.exitOpen) return 'The way out is open! Both of you stand on the glowing pad.';
 

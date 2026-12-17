@@ -2,7 +2,7 @@
 // creatures and the effects.
 
 import * as Phaser from 'phaser';
-import { COLORS, drawBeacon, drawBeetle, drawBoss, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawPlant, drawPlate, drawShrine, drawTrex, drawUnicorn, drawVine, drawWasp } from './draw';
+import { COLORS, drawBeacon, drawBeetle, drawBoss, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawHeart, drawPlant, drawPlate, drawShrine, drawTrex, drawUnicorn, drawVine, drawWasp } from './draw';
 import { guestFrame, hostAfterFrame, hostRemoteInput, online } from './online';
 import { say as banner, session } from './session';
 import { sfx } from './sfx';
@@ -271,6 +271,13 @@ export class PlayScene extends Phaser.Scene {
         if (ev.hero === session.player) { cam.shake(140, 0.008); cam.flash(120, 255, 80, 80); }
         break;
       case 'heroDown': this.burst(ev.x, ev.y - 20, 22, 0xffffff, 220, 6, 0); break;
+      case 'windup': if (ev.kind !== 'boss') this.say(ev.x, ev.y - 54, '!', '#ff5a4d'); break;
+      case 'stagger':
+        this.say(ev.x, ev.y - 60, 'Stopped!', '#fff07a');
+        this.ring(ev.x, ev.y, 8, 46, 0.3, 0xfff07a, 5);
+        break;
+      case 'heartDrop': this.burst(ev.x, ev.y - 10, 8, 0xff4d6d, 140, 4); break;
+      case 'heart': this.say(ev.x, ev.y - 40, '+♥', '#ff8fa3'); this.ring(ev.x, ev.y, 6, 50, 0.4, 0xff4d6d, 4); break;
       case 'gem': this.say(ev.x, ev.y - 30, '+💎', '#9be7ff'); break;
       case 'heroGhost':
         this.burst(ev.x, ev.y - 20, 26, 0xcfe8ff, 200, 6, -60);
@@ -341,6 +348,7 @@ export class PlayScene extends Phaser.Scene {
       }
     }
     for (const c of w.crystals) if (inView(c)) drawCrystal(og, c.x, c.y, c.active, time);
+    for (const d of w.hearts) if (inView(d)) drawHeart(og, d.x, d.y, d.t, time);
     for (const e of w.eggs) if (!e.taken && inView(e)) drawEgg(og, e.x, e.y, time);
     for (const b of w.beacons) if (inView(b)) drawBeacon(og, b.x, b.y, b.kind, b.lit, time);
 
@@ -364,9 +372,12 @@ export class PlayScene extends Phaser.Scene {
       const k = e.kind === 'plant' ? TUNE.plant.windup : e.kind === 'beetle' ? TUNE.beetle.windup : TUNE.wasp.windup;
       const p = 1 - e.t / k;
       if (e.kind === 'plant' || e.kind === 'beetle') {
-        const r = e.kind === 'plant' ? TUNE.plant.biteRadius : TUNE.beetle.reach + 10;
-        gf.fillStyle(0xff3b30, 0.12 + p * 0.2); gf.fillCircle(e.x, e.y, r);
-        gf.lineStyle(3, 0xff3b30, 0.7); gf.strokeCircle(e.x, e.y, r * p);
+        // The red circle is exactly where the bite will land; the darker middle grows
+        // like a countdown, and the bite comes when it fills the circle.
+        const r = e.kind === 'plant' ? TUNE.plant.biteRadius : TUNE.beetle.reach;
+        gf.fillStyle(0xff3b30, 0.16); gf.fillCircle(e.x, e.y, r);
+        gf.fillStyle(0xff3b30, 0.22 + p * 0.2); gf.fillCircle(e.x, e.y, r * p);
+        gf.lineStyle(4, 0xff3b30, 0.9); gf.strokeCircle(e.x, e.y, r);
       } else {
         const len = TUNE.wasp.dashSpeed * TUNE.wasp.dashTime;
         gf.lineStyle(10, 0xff3b30, 0.15 + p * 0.3);
