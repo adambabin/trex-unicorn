@@ -85,5 +85,6 @@ Object.assign(sfx, {
   shieldEnd: () => { tone(900, 400, 0.2, 'sine', 0.1); },
   gem: () => { tone(1568, 2093, 0.09, 'sine', 0.08, 0.06); },
   emote: () => { tone(900, 1300, 0.08, 'sine', 0.1); },
+  relic: () => { [392, 523, 659, 784, 1047].forEach((f, i) => tone(f, f * 1.5, 0.22, 'triangle', 0.14, i * 0.07)); },
   slam: () => { tone(90, 30, 0.45, 'sine', 0.55); noise(0.4, 0.45, 450); },
 });

@@ -2,7 +2,7 @@
 // creatures and the effects.
 
 import * as Phaser from 'phaser';
-import { COLORS, drawBeacon, drawBeetle, drawBoss, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawHeart, drawPlant, drawPlate, drawShrine, drawTrex, drawUnicorn, drawVine, drawWasp } from './draw';
+import { COLORS, drawBeacon, drawBeetle, drawBoss, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawHeart, drawPlant, drawPlate, drawRelic, drawShrine, drawTrex, drawUnicorn, drawVine, drawWasp } from './draw';
 import { guestFrame, hostAfterFrame, hostRemoteInput, online } from './online';
 import { say as banner, session } from './session';
 import { sfx } from './sfx';
@@ -210,7 +210,7 @@ export class PlayScene extends Phaser.Scene {
       }
       case 'stomp':
         cam.shake(220, 0.012);
-        this.ring(ev.x, ev.y, 20, TUNE.trex.stompRadius, 0.35, 0xffffff, 8);
+        this.ring(ev.x, ev.y, 20, w.stompRadius(w.heroes[0]), 0.35, w.powered(w.heroes[0]) ? 0xffd23f : 0xffffff, 8);
         this.burst(ev.x, ev.y, 16, 0xc8b68a, 220, 5, 200);
         break;
       case 'dive':
@@ -300,6 +300,15 @@ export class PlayScene extends Phaser.Scene {
         this.ring(ev.x, ev.y, 10, 130, 0.7, 0xfff07a, 8);
         this.burst(ev.x, ev.y - 20, 26, 0xfff07a, 240, 6);
         break;
+      case 'relic': {
+        // `hero` is the animal the relic powers.
+        const who = ev.hero === 0 ? 'T-Rex' : 'Unicorn';
+        const what = ev.hero === 0 ? 'Quake Stomp and Tail Sweep!' : 'Rainbow Horn!';
+        banner(ev.hero === session.player ? `Your relic! ${what}` : `The ${who}'s relic! ${what}`, 3);
+        this.ring(ev.x, ev.y - 30, 10, 120, 0.7, ev.hero === 0 ? 0xffb347 : 0xff8fd8, 8);
+        this.burst(ev.x, ev.y - 30, 26, ev.hero === 0 ? 0xffb347 : 0xff8fd8, 240, 6);
+        break;
+      }
       case 'heroBack': this.ring(ev.x, ev.y, 60, 10, 0.4, 0xfff07a, 5); break;
       case 'ping': this.ring(ev.x, ev.y, 10, 90, 0.6, 0x7ad3ff, 5); this.ring(ev.x, ev.y, 10, 60, 0.8, 0x7ad3ff, 3); break;
       default: break;
@@ -360,6 +369,7 @@ export class PlayScene extends Phaser.Scene {
     for (const d of w.hearts) if (inView(d)) drawHeart(og, d.x, d.y, d.t, time);
     for (const e of w.eggs) if (!e.taken && inView(e)) drawEgg(og, e.x, e.y, time);
     for (const b of w.beacons) if (inView(b)) drawBeacon(og, b.x, b.y, b.kind, b.lit, time);
+    for (const r of w.relics) if (!r.taken && inView(r)) drawRelic(og, r.x, r.y, r.kind, time);
 
     // Warnings on the floor, so attacks can be dodged.
     const gf = this.groundFx;
@@ -403,6 +413,11 @@ export class PlayScene extends Phaser.Scene {
     }
     for (const h of w.heroes) {
       if (h.state !== 'alive') continue;
+      // An animal powered by its relic has a soft glow at its feet in the relic's colour.
+      if (w.powered(h)) {
+        gf.fillStyle(h.kind === 'trex' ? 0xffb347 : 0xff8fd8, 0.2 + Math.sin(time * 5) * 0.08);
+        gf.fillEllipse(h.x, h.y + 4, h.r * 3.4, h.r * 1.5);
+      }
       // The Unicorn's shield is a blue bubble; the ramming T-Rex leaves a streak behind it.
       if (h.shield > 0 && !(h.shieldT < 2 && Math.floor(h.shieldT * 6) % 2)) {
         gf.fillStyle(0x9be7ff, 0.2); gf.fillCircle(h.x, h.y - 14, h.r + 22);
@@ -425,7 +440,7 @@ export class PlayScene extends Phaser.Scene {
       gf.beginPath(); gf.arc(h.x, h.y, h.r + 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, h.haunt / TUNE.ghost.hauntTime)); gf.strokePath();
     }
     const rex = w.heroes[0];
-    if (rex.spPending >= 0) { gf.fillStyle(0xffffff, 0.15); gf.fillCircle(rex.x, rex.y, TUNE.trex.stompRadius); }
+    if (rex.spPending >= 0) { gf.fillStyle(0xffffff, 0.15); gf.fillCircle(rex.x, rex.y, w.stompRadius(rex)); }
 
     // Heroes.
     w.heroes.forEach((h, i) => {

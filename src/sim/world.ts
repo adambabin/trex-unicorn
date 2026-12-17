@@ -69,11 +69,16 @@ export const TUNE = {
   plant: { hp: 8, radius: 20, trigger: 112, biteRadius: 100, windup: 0.8, recover: 1.3 },
   wasp: { hp: 5, speed: 120, radius: 14, standOff: 150, windup: 0.7, dashSpeed: 430, dashTime: 0.45, recover: 1.2 },
   boss: {
-    hp: 70, speed: 55, radius: 40, shellTime: 6, chipDamage: 1,
+    hp: 55, speed: 55, radius: 40, shellTime: 6, chipDamage: 1,
     slamTrigger: 120, slamRadius: 140, slamWindup: 0.75,
     chargeWindup: 0.8, chargeSpeed: 380, chargeTime: 0.9, recover: 1.1,
-    summonEvery: 12, summonMax: 2,
+    summonEvery: 15, summonMax: 2,
   },
+  // Relics on the boss level (any animal can pick one up; it powers the animal it belongs to).
+  // T-Rex relic: Quake Stomp (wider, and a cracked boss shell stays cracked `shellTime` seconds)
+  // and Tail Sweep (Chomp also knocks flying wasps out of the air).
+  // Unicorn relic: Rainbow Horn (Jab and the landing dive do `hornBonus` more damage).
+  relic: { radius: 36, stompRadius: 165, shellTime: 12, hornBonus: 2 },
   wakeDistance: 190,
   plateRadius: 26, eggRadius: 34, exitRadius: 62, beaconRadius: 26,
 };
@@ -130,7 +135,7 @@ export interface Enemy {
 export type GameEvent =
   | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
-  | { type: 'heroHurt' | 'heroBack' | 'heroGhost' | 'spook'; x: number; y: number; hero: number };
+  | { type: 'heroHurt' | 'heroBack' | 'heroGhost' | 'spook' | 'relic'; x: number; y: number; hero: number };
 
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
@@ -153,6 +158,8 @@ export class World {
   gems = 0;
   /** Hearts lying on the floor, waiting to be picked up. `t` is the seconds left before each fades. */
   hearts: { x: number; y: number; t: number }[] = [];
+  /** The boss level's relics, and whether each has been picked up. */
+  relics: { x: number; y: number; kind: HeroKind; taken: boolean }[];
   private beaten = 0;
   /** Doorway squares each fight room has shut, so exactly those are reopened afterwards. */
   private arenaGates = new Map<number, number[]>();
@@ -178,6 +185,7 @@ export class World {
     this.plates = level.plates.map((p) => ({ ...p, down: false }));
     this.eggs = level.eggs.map((e) => ({ ...e, taken: false }));
     this.beacons = level.beacons.map((b) => ({ ...b, lit: false }));
+    this.relics = (level.relics ?? []).map((r) => ({ ...r, taken: false }));
     this.arenas = level.rooms.map(() => 'idle');
     this.seen = level.rooms.map(() => false);
     for (const s of level.spawns) this.spawn(s.kind, s.x, s.y, s.room);
@@ -469,6 +477,12 @@ export class World {
       e.taken = true;
       this.events.push({ type: 'egg', x: e.x, y: e.y });
     }
+    // Relics: any animal (flying, or even a ghost) that touches one picks it up for the animal it belongs to.
+    for (const r of this.relics) {
+      if (r.taken || !this.heroes.some((h) => Math.hypot(h.x - r.x, h.y - r.y) < TUNE.relic.radius)) continue;
+      r.taken = true;
+      this.events.push({ type: 'relic', x: r.x, y: r.y, hero: r.kind === 'trex' ? 0 : 1 });
+    }
     // Hearts on the floor: a hurt animal that walks over one gets a heart back.
     for (const drop of this.hearts) {
       drop.t -= this.lastDt;
@@ -547,6 +561,11 @@ export class World {
       this.damage(e, e.kind === 'boss' && this.shelled(e) ? TUNE.boss.chipDamage : k.ramDamage, n.x, n.y, k.ramKnock);
     }
   }
+
+  /** Has this animal's relic been picked up? */
+  powered(h: Hero): boolean { return this.relics.some((r) => r.taken && r.kind === h.kind); }
+  /** How far this T-Rex's Stomp reaches (wider with its relic). */
+  stompRadius(h: Hero): number { return this.powered(h) ? TUNE.relic.stompRadius : TUNE.trex.stompRadius; }
 
   /** Seconds between Stomps for this T-Rex, after its upgrades. */
   stompCooldown(h: Hero): number { return TUNE.trex.stompCooldown - UPGRADE_EFFECT.stompCooldown * h.up.special; }
@@ -669,7 +688,7 @@ export class World {
     if (inp.special && h.spCd <= 0 && h.spPending < 0 && h.pending < 0) {
       h.spCd = this.stompCooldown(h); h.spAnim = k.stompWindup + 0.25; h.spPending = k.stompWindup;
     } else if (inp.attack && h.atkCd <= 0 && h.spPending < 0) {
-      if (!this.aimAssist(h, k.chompReach * 1.35, (e) => !this.isAirborne(e))) this.faceNearest(h, this.squares(T.Vine), k.chompReach + 30);
+      if (!this.aimAssist(h, k.chompReach * 1.35, (e) => !this.isAirborne(e) || this.powered(h))) this.faceNearest(h, this.squares(T.Vine), k.chompReach + 30);
       h.atkCd = k.chompCooldown; h.atkAnim = 0.24; h.pending = k.chompWindup;
     }
 
@@ -685,7 +704,11 @@ export class World {
       };
       for (const e of this.enemies) {
         if (!inBite(e.x, e.y, e.r)) continue;
-        if (this.isAirborne(e)) { this.events.push({ type: 'miss', x: e.x, y: e.y - 30 }); continue; }
+        if (this.isAirborne(e)) {
+          // Tail Sweep (the T-Rex's relic): swat the wasp out of the air instead of missing it.
+          if (!this.powered(h)) { this.events.push({ type: 'miss', x: e.x, y: e.y - 30 }); continue; }
+          this.ground(e);
+        }
         // The boss's shell shrugs off most of a bite until it has been cracked.
         const dmg = e.kind === 'boss' && this.shelled(e) ? TUNE.boss.chipDamage : k.chompDamage + UPGRADE_EFFECT.damage * h.up.attack;
         if (e.kind === 'boss' && this.shelled(e)) this.events.push({ type: 'clink', x: e.x, y: e.y - 40 });
@@ -704,12 +727,13 @@ export class World {
 
     if (h.spPending >= 0 && (h.spPending -= dt) < 0) {
       h.spPending = -1;
+      const stompR = this.stompRadius(h);
       this.events.push({ type: 'stomp', x: h.x, y: h.y });
       for (const e of this.enemies) {
         const dx = e.x - h.x, dy = e.y - h.y, d = Math.hypot(dx, dy);
-        if (d > k.stompRadius + e.r || this.isAirborne(e)) continue;
+        if (d > stompR + e.r || this.isAirborne(e)) continue;
         if (e.armoured && !e.cracked) {
-          e.cracked = true; e.shell = TUNE.boss.shellTime;
+          e.cracked = true; e.shell = this.powered(h) ? TUNE.relic.shellTime : TUNE.boss.shellTime;
           this.events.push({ type: 'crack', x: e.x, y: e.y });
         }
         e.stun = Math.max(e.stun, e.kind === 'boss' ? 0.5 : k.stompStun);
@@ -718,14 +742,14 @@ export class World {
       }
       let broke = false;
       for (const b of this.squares(T.Boulder)) {
-        if (Math.hypot(b.x - h.x, b.y - h.y) > k.stompRadius + TILE * 0.4) continue;
+        if (Math.hypot(b.x - h.x, b.y - h.y) > stompR + TILE * 0.4) continue;
         this.tiles[b.i] = T.Floor; broke = true;
         this.events.push({ type: 'boulder', x: b.x, y: b.y });
         this.lockMaybeOpen(this.level.tag[b.i]);
       }
       if (broke) this.mapChanged();
       for (const b of this.beacons) {
-        if (b.lit || b.kind !== 'stomp' || Math.hypot(b.x - h.x, b.y - h.y) > k.stompRadius) continue;
+        if (b.lit || b.kind !== 'stomp' || Math.hypot(b.x - h.x, b.y - h.y) > stompR) continue;
         b.lit = true;
         this.events.push({ type: 'beacon', x: b.x, y: b.y });
       }
@@ -779,7 +803,7 @@ export class World {
         if (!inLine(e.x, e.y, e.r)) continue;
         if (this.shelled(e)) { this.events.push({ type: 'clink', x: e.x, y: e.y - 20 }); continue; }
         if (e.kind === 'wasp' && e.grounded <= 0) this.ground(e);
-        this.damage(e, k.jabDamage + UPGRADE_EFFECT.damage * h.up.attack, h.fx, h.fy, 150);
+        this.damage(e, k.jabDamage + UPGRADE_EFFECT.damage * h.up.attack + (this.powered(h) ? TUNE.relic.hornBonus : 0), h.fx, h.fy, 150);
       }
       for (const c of this.crystals) {
         if (c.active || !inLine(c.x, c.y, TILE * 0.4)) continue;
@@ -816,7 +840,7 @@ export class World {
       if (this.shelled(e)) { this.events.push({ type: 'clink', x: e.x, y: e.y - 20 }); continue; }
       if (e.kind === 'wasp' && e.grounded <= 0) this.ground(e);
       const n = norm(dx, dy);
-      this.damage(e, k.diveDamage, n.x, n.y, 220);
+      this.damage(e, k.diveDamage + (this.powered(h) ? TUNE.relic.hornBonus : 0), n.x, n.y, 220);
     }
   }
 

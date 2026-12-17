@@ -446,3 +446,42 @@ export function drawBoss(g: G, e: Enemy, time: number) {
   g.restore();
   if (e.stun > 0) dizzy(g, -92, time);
 }
+
+/**
+ * A relic on the boss level: a glowing charm floating over a little stone stand.
+ * The T-Rex's is an amber tooth (Quake Stomp and Tail Sweep); the Unicorn's is a
+ * rainbow star (Rainbow Horn). Each animal fetches the other's.
+ */
+export function drawRelic(g: G, x: number, y: number, kind: 'trex' | 'unicorn', time: number) {
+  const pulse = 0.5 + Math.sin(time * 4) * 0.5;
+  const bob = Math.sin(time * 2.5 + x) * 3;
+  const main = kind === 'trex' ? 0xffb347 : 0xff8fd8;
+  // Glow on the floor, and the stand.
+  // Kept inside its own square, so the ring of boulders or water round it stays clear.
+  g.fillStyle(main, 0.18 + pulse * 0.14); g.fillEllipse(x, y + 10, 44, 20);
+  g.fillStyle(0x1b1b2f, 0.3); g.fillEllipse(x, y + 16, 28, 9);
+  g.fillStyle(0x8d99ae, 1); g.fillRoundedRect(x - 9, y + 6, 18, 11, 3);
+  g.fillStyle(0xb9c0d4, 1); g.fillRoundedRect(x - 12, y + 3, 24, 5, 2);
+  const cy = y - 12 + bob;
+  g.fillStyle(main, 0.25 + pulse * 0.2); g.fillCircle(x, cy, 18 + pulse * 3);
+  if (kind === 'trex') {
+    // A big curved tooth.
+    g.fillStyle(0x1b1b2f, 1);
+    g.fillTriangle(x - 11, cy - 12, x + 11, cy - 12, x + 2, cy + 15);
+    g.fillStyle(0xfff3d6, 1);
+    g.fillTriangle(x - 8, cy - 10, x + 8, cy - 10, x + 2, cy + 12);
+    g.fillStyle(0xffb347, 1); g.fillRect(x - 9, cy - 13, 18, 4);
+  } else {
+    // A five-pointed star, striped like a rainbow.
+    const star = (r: number, color: number) => {
+      const pts: { x: number; y: number }[] = [];
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + (i * Math.PI) / 5 + time * 0.8, rr = i % 2 ? r * 0.45 : r;
+        pts.push({ x: x + Math.cos(a) * rr, y: cy + Math.sin(a) * rr });
+      }
+      g.fillStyle(color, 1); g.fillPoints(pts as Phaser.Math.Vector2[], true);
+    };
+    star(17, 0x1b1b2f); star(14, 0xff6b6b); star(11, 0xffd23f); star(8, 0x7ae582); star(4, 0x58c4f6);
+  }
+  g.fillStyle(0xffffff, 0.7); g.fillCircle(x - 4, cy - 6, 2.5);
+}

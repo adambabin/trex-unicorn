@@ -117,7 +117,7 @@ export class HostSync {
     }
     const objects = [
       bits(w.opened), bits(w.crystals.map((c) => c.active)), bits(w.plates.map((p) => p.down)), bits(w.eggs.map((e) => e.taken)),
-      bits(w.beacons.map((b) => b.lit)), w.arenas.map((a) => ARENAS.indexOf(a)).join(''), bits(w.seen), w.exitOpen ? '1' : '0',
+      bits(w.beacons.map((b) => b.lit)), w.arenas.map((a) => ARENAS.indexOf(a)).join(''), bits(w.seen), w.exitOpen ? '1' : '0', bits(w.relics.map((r) => r.taken)),
     ].join('|');
     if (objects !== this.sentObjects) { this.sentObjects = objects; snap.o = objects; }
     if (w.mapV !== this.sentMap) { this.sentMap = w.mapV; snap.m = Array.from(w.tiles).join(''); }
@@ -162,7 +162,7 @@ export class GuestSync {
     if (w.status !== 'play') return;
     const keep = {
       mapV: w.mapV, tiles: w.tiles.slice(), opened: w.opened.slice(), arenas: w.arenas.slice(), seen: w.seen.slice(), exitOpen: w.exitOpen, shrineT: w.shrineT, gems: w.gems, hearts: w.hearts.map((d) => ({ ...d })),
-      crystals: w.crystals.map((c) => c.active), plates: w.plates.map((p) => p.down), eggs: w.eggs.map((e) => e.taken), beacons: w.beacons.map((b) => b.lit),
+      crystals: w.crystals.map((c) => c.active), plates: w.plates.map((p) => p.down), eggs: w.eggs.map((e) => e.taken), beacons: w.beacons.map((b) => b.lit), relics: w.relics.map((r) => r.taken),
       enemies: w.enemies.slice(),
       enemy: w.enemies.map((e) => ({ hp: e.hp, cracked: e.cracked, awake: e.awake, grounded: e.grounded, stun: e.stun, vx: e.vx, vy: e.vy, shell: e.shell, spook: e.spook })),
       heroes: w.heroes.map((h) => ({ shield: h.shield, shieldT: h.shieldT, hp: h.hp, state: h.state, respawn: h.respawn, wentOut: h.wentOut, x: h.x, y: h.y, flying: h.flying })),
@@ -179,6 +179,7 @@ export class GuestSync {
     w.plates.forEach((p, i) => { p.down = keep.plates[i]; });
     w.eggs.forEach((e, i) => { e.taken = keep.eggs[i]; });
     w.beacons.forEach((b, i) => { b.lit = keep.beacons[i]; });
+    w.relics.forEach((r, i) => { r.taken = keep.relics[i]; });
     w.status = 'play';
     w.enemies = keep.enemies;
     w.enemies.forEach((e, i) => {
@@ -259,7 +260,7 @@ export class GuestSync {
 
     if (s.m) { for (let i = 0; i < w.tiles.length; i++) w.tiles[i] = s.m.charCodeAt(i) - 48; w.mapChanged(); }
     if (s.o) {
-      const [opened, crystals, plates, eggs, beacons, arenas, seen, exit] = s.o.split('|');
+      const [opened, crystals, plates, eggs, beacons, arenas, seen, exit, relics = ''] = s.o.split('|');
       w.opened = [...opened].map((c) => c === '1');
       w.crystals.forEach((c, i) => { c.active = crystals[i] === '1'; });
       w.plates.forEach((p, i) => { p.down = plates[i] === '1'; });
@@ -268,6 +269,7 @@ export class GuestSync {
       w.arenas = [...arenas].map((c) => ARENAS[Number(c)]);
       w.seen = [...seen].map((c) => c === '1');
       w.exitOpen = exit === '1';
+      w.relics.forEach((r, i) => { r.taken = relics[i] === '1'; });
     }
 
     // The host also reports the guest's own button presses; those were already shown the moment they were pressed.
