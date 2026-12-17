@@ -230,6 +230,7 @@ function ghostTurn(w: World, me: Hero, mate: Hero, opt: BotOptions, inp: Input, 
     for (const v of w.squares(T.Vine)) add(v.x, v.y, false);
     for (const b of w.beacons) if (!b.lit && b.kind === 'stomp') add(b.x, b.y, false);
   } else {
+    for (const i of w.squares(T.Ice)) add(i.x, i.y, false);
     for (const c of w.crystals) if (!c.active) add(c.x, c.y, false);
     for (const b of w.beacons) if (!b.lit && b.kind === 'jab') add(b.x, b.y, false);
   }
@@ -271,6 +272,7 @@ function jobFor(w: World, me: Hero, mate: Hero, opt: BotOptions, stepsNear: (x: 
     for (const v of w.squares(T.Vine)) add(v.x, v.y, 'attack', 70);
     for (const b of w.beacons) if (!b.lit && b.kind === 'stomp') add(b.x, b.y, 'special', 90);
   } else {
+    for (const i of w.squares(T.Ice)) add(i.x, i.y, 'attack', 70);
     for (const c of w.crystals) if (!c.active) add(c.x, c.y, 'attack', 80);
     for (const b of w.beacons) if (!b.lit && b.kind === 'jab') add(b.x, b.y, 'attack', 80);
   }

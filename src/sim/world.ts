@@ -134,7 +134,7 @@ export interface Enemy {
 }
 
 export type GameEvent =
-  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd'; x: number; y: number }
+  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd' | 'ice'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
   | { type: 'heroHurt' | 'heroBack' | 'heroGhost' | 'spook' | 'relic'; x: number; y: number; hero: number };
 
@@ -626,7 +626,7 @@ export class World {
     if (h.kind === 'trex') {
       return [...this.squares(T.Boulder), ...this.squares(T.Vine), ...this.beacons.filter((b) => !b.lit && b.kind === 'stomp')].filter(near);
     }
-    return [...this.crystals.filter((c) => !c.active), ...this.beacons.filter((b) => !b.lit && b.kind === 'jab')].filter(near);
+    return [...this.squares(T.Ice), ...this.crystals.filter((c) => !c.active), ...this.beacons.filter((b) => !b.lit && b.kind === 'jab')].filter(near);
   }
 
   /**
@@ -661,8 +661,8 @@ export class World {
     let mapTouched = false;
     for (const t of targets) {
       const i = Math.floor(t.y / TILE) * this.cols + Math.floor(t.x / TILE);
-      if (this.tiles[i] === T.Boulder || this.tiles[i] === T.Vine) {
-        this.events.push({ type: this.tiles[i] === T.Boulder ? 'boulder' : 'vine', x: t.x, y: t.y });
+      if (this.tiles[i] === T.Boulder || this.tiles[i] === T.Vine || this.tiles[i] === T.Ice) {
+        this.events.push({ type: this.tiles[i] === T.Boulder ? 'boulder' : this.tiles[i] === T.Vine ? 'vine' : 'ice', x: t.x, y: t.y });
         this.tiles[i] = T.Floor; mapTouched = true;
         this.lockMaybeOpen(this.level.tag[i]);
         continue;
@@ -757,11 +757,11 @@ export class World {
     }
   }
 
-  /** A boulder or vine lock counts as open once none of its squares are left. */
+  /** A boulder, vine or ice lock counts as open once none of its squares are left. */
   private lockMaybeOpen(id: number) {
     if (id < 0 || this.opened[id]) return;
     for (let i = 0; i < this.tiles.length; i++) {
-      if (this.level.tag[i] === id && (this.tiles[i] === T.Boulder || this.tiles[i] === T.Vine)) return;
+      if (this.level.tag[i] === id && (this.tiles[i] === T.Boulder || this.tiles[i] === T.Vine || this.tiles[i] === T.Ice)) return;
     }
     this.opened[id] = true;
   }
@@ -783,7 +783,7 @@ export class World {
 
     if (!h.flying && inp.attack && h.atkCd <= 0) {
       if (!this.aimAssist(h, k.jabReach * 1.2, (e) => !this.shelled(e))) {
-        this.faceNearest(h, [...this.crystals.filter((c) => !c.active), ...this.beacons.filter((b) => !b.lit && b.kind === 'jab')], k.jabReach * 1.3);
+        this.faceNearest(h, [...this.squares(T.Ice), ...this.crystals.filter((c) => !c.active), ...this.beacons.filter((b) => !b.lit && b.kind === 'jab')], k.jabReach * 1.3);
       }
       h.atkCd = k.jabCooldown; h.atkAnim = 0.16; h.pending = 0.04;
     }
@@ -806,6 +806,15 @@ export class World {
         if (e.kind === 'wasp' && e.grounded <= 0) this.ground(e);
         this.damage(e, k.jabDamage + UPGRADE_EFFECT.damage * h.up.attack + (this.powered(h) ? TUNE.relic.hornBonus : 0), h.fx, h.fy, 150);
       }
+      // Shattering a wall of ice (Snow). Only the horn can.
+      let shattered = false;
+      for (const ice of this.squares(T.Ice)) {
+        if (!inLine(ice.x, ice.y, TILE * 0.4)) continue;
+        this.tiles[ice.i] = T.Floor; shattered = true;
+        this.events.push({ type: 'ice', x: ice.x, y: ice.y });
+        this.lockMaybeOpen(this.level.tag[ice.i]);
+      }
+      if (shattered) this.mapChanged();
       for (const c of this.crystals) {
         if (c.active || !inLine(c.x, c.y, TILE * 0.4)) continue;
         c.active = true;

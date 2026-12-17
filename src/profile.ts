@@ -2,6 +2,8 @@
 // It is one small object saved on this phone. When accounts arrive (the rest
 // of step 4 in PLAN.md) the same object is what gets backed up online.
 
+import { biomeOpen } from './sim/biomes';
+import { Biome, cleanBiome } from './sim/level';
 import { TIERS, cleanTier, highestTier, tierInfo } from './sim/tiers';
 import { Loadout, UpgradeKey, cleanLoadout, nextCost, noUpgrades } from './sim/upgrades';
 import type { HeroKind } from './sim/world';
@@ -18,15 +20,19 @@ export interface Profile {
   bestMission: number;
   /** Fastest finish of Level 1 to 5, in seconds. 0 means not finished yet. */
   bestTimes: number[];
-  /** Most stars in one mission at each tier (Explorer, Brave, Legend). */
+  /** Most stars in one Jungle mission at each tier (Explorer, Brave, Legend). */
   bestByTier: number[];
+  /** The same for Snow missions. */
+  bestSnow: number[];
+  /** The biome picked on the menu for the next new mission. */
+  biome: Biome;
   /** The tier picked on the menu for the next new mission. */
   tier: number;
   ups: Record<HeroKind, Loadout>;
 }
 
 const fresh = (): Profile => ({
-  gems: 0, stars: 0, levelsWon: 0, missionsWon: 0, bestMission: 0, bestTimes: [0, 0, 0, 0, 0], bestByTier: TIERS.map(() => 0), tier: 1,
+  gems: 0, stars: 0, levelsWon: 0, missionsWon: 0, bestMission: 0, bestTimes: [0, 0, 0, 0, 0], bestByTier: TIERS.map(() => 0), bestSnow: TIERS.map(() => 0), biome: 'jungle', tier: 1,
   ups: { trex: noUpgrades(), unicorn: noUpgrades() },
 });
 
@@ -43,6 +49,8 @@ function load(): Profile {
     if (Array.isArray(raw.bestByTier)) p.bestByTier = p.bestByTier.map((_, i) => num(raw.bestByTier![i]));
     // Records from before tiers existed were all made on the first tier.
     else p.bestByTier[0] = p.bestMission;
+    if (Array.isArray(raw.bestSnow)) p.bestSnow = p.bestSnow.map((_, i) => num(raw.bestSnow![i]));
+    p.biome = biomeOpen(cleanBiome(raw.biome), p.stars) ? cleanBiome(raw.biome) : 'jungle';
     p.tier = Math.min(cleanTier(raw.tier), highestTier(p.stars));
     p.ups = { trex: cleanLoadout('trex', raw.ups?.trex), unicorn: cleanLoadout('unicorn', raw.ups?.unicorn) };
   } catch { /* nothing saved, or storage is not allowed: start fresh */ }
@@ -71,12 +79,21 @@ export function earnLevel(levelIndex: number, stars: number, gemsFound: number, 
 }
 
 /** Record a finished mission of five levels. */
-export function earnMission(totalStars: number, tier = 1) {
+export function earnMission(totalStars: number, tier = 1, biome: Biome = 'jungle') {
   const t = cleanTier(tier) - 1;
   profile.missionsWon++;
   profile.bestMission = Math.max(profile.bestMission, totalStars);
-  profile.bestByTier[t] = Math.max(profile.bestByTier[t], totalStars);
+  const best = biome === 'snow' ? profile.bestSnow : profile.bestByTier;
+  best[t] = Math.max(best[t], totalStars);
   save();
+}
+
+/** Pick the biome for the next new mission. Returns false if it is still locked. */
+export function chooseBiome(biome: Biome): boolean {
+  if (biome !== cleanBiome(biome) || !biomeOpen(biome, profile.stars)) return false;
+  profile.biome = biome;
+  save();
+  return true;
 }
 
 /** Pick the tier for the next new mission. Returns false if it is still locked. */

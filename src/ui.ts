@@ -322,8 +322,11 @@ export class UIScene extends Phaser.Scene {
     const relic = w.relics.find((r) => !r.taken && near(r, 320));
     if (relic && relic.kind === 'trex') return isRex ? 'That amber relic is yours, but it is across the water. Your partner can fly over and grab it for you.' : 'FLY over the water and grab the amber relic. It powers up the T-Rex\'s Stomp and bite.';
     if (relic) return isRex ? 'STOMP the boulders round the rainbow relic and pick it up. It powers up your partner\'s horn.' : 'The rainbow relic is yours, but boulders are in the way. Tap COME so the T-Rex can stomp them.';
-    if (w.squares(T.Boulder).some((b) => near(b))) return isRex ? 'STOMP next to the boulders to smash them.' : 'Only the T-Rex can smash boulders. Tap COME to call your partner.';
-    if (w.squares(T.Vine).some((v) => near(v))) return isRex ? 'CHOMP the vines to chew a way through.' : 'Only the T-Rex can chew through vines. Tap COME to call your partner.';
+    // The same obstacles have snowy names in the Snow biome.
+    const snow = w.level.biome === 'snow', rocks = snow ? 'snowdrifts' : 'boulders', vines = snow ? 'frozen vines' : 'vines';
+    if (w.squares(T.Boulder).some((b) => near(b))) return isRex ? `STOMP next to the ${rocks} to ${snow ? 'flatten' : 'smash'} them.` : `Only the T-Rex can ${snow ? 'flatten' : 'smash'} ${rocks}. Tap COME to call your partner.`;
+    if (w.squares(T.Vine).some((v) => near(v))) return isRex ? `CHOMP the ${vines} to chew a way through.` : `Only the T-Rex can chew through ${vines}. Tap COME to call your partner.`;
+    if (w.squares(T.Ice).some((i) => near(i))) return isRex ? 'Your teeth just slide off ice. Only the Unicorn\'s horn can shatter it. Tap COME to call your partner.' : 'JAB the wall of ice to shatter it, one piece at a time.';
     const plate = w.plates.find((p) => !w.opened[p.lock] && near(p, 420));
     if (plate) return isRex ? 'Stand on the wide stone plate while your partner lands on the island plate.' : 'FLY to the little island and land on its plate while the T-Rex stands on the wide one.';
     if (w.crystals.some((c) => !c.active && near(c, 480))) return isRex ? 'The water is too wide for you. Your partner can fly over and jab the crystal to drop a bridge.' : 'Hold FLY to cross the water, then JAB the crystal to drop a bridge.';
