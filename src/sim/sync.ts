@@ -18,7 +18,7 @@ import { Enemy, GameEvent, Hero, Input, TUNE, World, noInput } from './world';
 
 const TEAM_COOLDOWN = TUNE.team.cooldown;
 
-const KINDS: EnemyKind[] = ['beetle', 'plant', 'wasp', 'boss'];
+const KINDS: EnemyKind[] = ['beetle', 'plant', 'wasp', 'boss', 'cub']; // new kinds go on the end, so older numbers keep their meaning
 const STATES: Enemy['state'][] = ['idle', 'chase', 'windup', 'strike', 'recover'];
 const MOVES: Enemy['move'][] = ['bite', 'slam', 'charge'];
 const HERO_STATES: Hero['state'][] = ['alive', 'ghost'];

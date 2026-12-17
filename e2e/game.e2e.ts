@@ -231,6 +231,36 @@ test('the computer can play a whole level from start to finish on screen', async
   expectNoProblems(problems);
 });
 
+test('the computer can play a Snow level on screen, with its crabs, bats and cubs', async ({ page }) => {
+  test.setTimeout(240_000);
+  const problems = await openGame(page, '?seed=2&level=2&biome=snow&auto=1');
+  await pick(page, 'unicorn');
+  const kinds = await peek(page, (g) => g.session.world.enemies.map((e: { kind: string }) => e.kind));
+  expect(kinds).toContain('cub');
+  expect(kinds).not.toContain('plant');
+  await page.waitForFunction(() => window.__game.session.world.status !== 'play', null, { timeout: 200_000 });
+  expect(await peek(page, (g) => g.session.world.status)).toBe('won');
+  expectNoProblems(problems);
+});
+
+test('the Snow boss level shows the Yeti, and the horn cracks its ice', async ({ page }) => {
+  const problems = await openGame(page, '?seed=1&level=5&biome=snow');
+  await pick(page, 'unicorn');
+  // Put the Unicorn beside the boss (kept still), so the Yeti is on screen being drawn.
+  await page.evaluate(`(() => {
+    const w = window.__game.session.world;
+    const boss = w.enemies.find((e) => e.kind === 'boss');
+    w.enemies.length = 0; w.enemies.push(boss); boss.stun = 99; boss.awake = true;
+    w.heroes.forEach((h, i) => { h.x = boss.x - 110; h.y = boss.y + (i ? 0 : 70); h.safeX = h.x; h.safeY = h.y; h.fx = 1; h.fy = 0; h.warp++; });
+  })()`);
+  await page.waitForTimeout(400);
+  expect(await peek(page, (g) => g.session.world.enemies[0].cracked)).toBe(false);
+  await page.keyboard.down('j'); await page.waitForTimeout(150); await page.keyboard.up('j');
+  await page.waitForTimeout(300);
+  expect(await peek(page, (g) => g.session.world.enemies[0].cracked)).toBe(true);
+  expectNoProblems(problems);
+});
+
 test.describe('a phone held upright', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true });
 

@@ -90,7 +90,7 @@ export function objectiveText(w: World): string {
   switch (w.level.objective) {
     case 'eggs': return `Find the ${p.need} lost eggs`;
     case 'beacons': return `Light the ${p.need} beacons`;
-    case 'boss': return 'Beat the Beetle King';
+    case 'boss': return w.level.biome === 'snow' ? 'Beat the Yeti' : 'Beat the Beetle King';
     default: return 'Defeat every enemy';
   }
 }

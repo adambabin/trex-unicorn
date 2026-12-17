@@ -86,7 +86,7 @@ function decide(w: World, idx: number, opt: BotOptions): Input {
   const myRoom = w.roomOf(me), mateRoom = mateAlive ? w.roomOf(mate) : -2;
   for (const e of w.enemies) {
     if (isRex && w.isAirborne(e) && !w.powered(me)) continue; // can't reach wasps in the air (without its relic)
-    if (!isRex && w.shelled(e)) continue; // horn bounces off
+    if (!isRex && w.shelled(e) && !w.hornCracks(e)) continue; // horn bounces off (except off the Yeti's ice, which it cracks)
     const dMe = dist(e, me);
     if (!opt.hunt) {
       // Fight what is in the room with us, or what has woken up nearby.
@@ -96,7 +96,7 @@ function decide(w: World, idx: number, opt: BotOptions): Input {
     const steps = stepsNear(e.x, e.y);
     if (steps < 0) continue;
     let score = steps * TILE;
-    if (isRex && e.armoured && !e.cracked) score -= 60;
+    if (isRex && e.armoured && !e.cracked && !w.hornCracks(e)) score -= 60;
     if (isRex && e.grounded > 0) score -= 120;
     // Only the Unicorn can bring a wasp down, so a wasp in the air comes first, before
     // the boss: left alone, the boss's wasps keep stinging the T-Rex for the whole fight.
@@ -297,10 +297,29 @@ function jobFor(w: World, me: Hero, mate: Hero, opt: BotOptions, stepsNear: (x: 
   return jobs[0];
 }
 
+/**
+ * A yeti cub that is curling up or already rolling this way: step sideways out of its lane.
+ * (One that is close enough to hit while it curls up is left to the ordinary fighting, which stops it.)
+ */
+function dodgeCub(w: World, me: Hero, inp: Input, reach: number): boolean {
+  for (const e of w.enemies) {
+    if (e.kind !== 'cub' || (e.state !== 'windup' && e.state !== 'strike')) continue;
+    const dx = me.x - e.x, dy = me.y - e.y;
+    const along = dx * e.dx + dy * e.dy, across = dx * -e.dy + dy * e.dx;
+    if (along < -20 || along > 380 || Math.abs(across) > e.r + me.r + 26) continue;
+    if (e.state === 'windup' && e.staggerRest <= 0 && Math.hypot(dx, dy) < reach) continue;
+    const side = across >= 0 ? 1 : -1;
+    inp.mx = -e.dy * side; inp.my = e.dx * side;
+    return true;
+  }
+  return false;
+}
+
 function fightAsRex(w: World, me: Hero, t: Enemy, d: number, inp: Input, go: (x: number, y: number) => boolean) {
   const k = TUNE.trex;
+  if (dodgeCub(w, me, inp, k.chompReach)) return;
   // Stomp when something armoured is close enough to crack.
-  const crackable = w.enemies.some((e) => w.shelled(e) && Math.hypot(e.x - me.x, e.y - me.y) < w.stompRadius(me) + e.r - 30);
+  const crackable = w.enemies.some((e) => w.shelled(e) && !w.hornCracks(e) && Math.hypot(e.x - me.x, e.y - me.y) < w.stompRadius(me) + e.r - 30);
   if (crackable && me.spCd <= 0) { inp.special = true; return; }
   // Step back from a bite or a slam that is being wound up, unless a bite of its own can still interrupt it.
   const danger = t.state === 'windup' && (t.kind === 'plant' || (t.kind === 'boss' && t.move === 'slam') || (t.kind === 'beetle' && t.staggerRest > 0 && d < TUNE.beetle.reach + 12));
@@ -319,6 +338,7 @@ function fightAsRex(w: World, me: Hero, t: Enemy, d: number, inp: Input, go: (x:
 function fightAsUnicorn(w: World, me: Hero, t: Enemy, d: number, inp: Input, go: (x: number, y: number) => boolean) {
   const k = TUNE.unicorn;
   const reach = k.jabReach + t.r - 10;
+  if (dodgeCub(w, me, inp, k.jabReach)) { flyIfNeeded(w, me, inp); return; }
   // Step away from the bite of something it cannot hurt, and from a slam.
   const bully = w.enemies.find((e) => e.state === 'windup' && (w.shelled(e) || e.kind === 'boss') && Math.hypot(e.x - me.x, e.y - me.y) < e.r + (e.kind === 'boss' ? 150 : 85));
   if (bully) { away(me, bully, inp); flyIfNeeded(w, me, inp); return; }

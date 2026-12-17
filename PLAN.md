@@ -2,7 +2,28 @@
 
 A two-player online co-op dungeon crawler for phones. One player is the T-Rex (strong, slow, chomps), the other is the Unicorn (fast, flies, pierces). Levels are generated fresh every time inside fixed rules, grouped into five-level missions that get harder and end in a finale.
 
-Status: plan only. Nothing is built yet.
+## Where things stand, and what is next
+
+**Starting a new session? Read this section, then `CLAUDE.md`.** Ask "what's next" and pick from the list below. Keep this section true in the same commit as any change that finishes, starts or adds a job. Finished work also gets a ticket in the Notion backlog ("T-Rex and Unicorn Game Backlog"), left in Pending testing.
+
+**Built and live** (https://adambabin.github.io/trex-unicorn/), all waiting for play-testing on real phones:
+- Steps 1 to 3: the two animals, generated five-level missions, online co-op by room code, solo play with a computer partner.
+- Step 4 except accounts: ghost and rescue shrine, gems and upgrades, records, the combat pass, the together moves (RAM and SHIELD), boss relics, star tiers (Explorer, Brave, Legend).
+- Step 5 so far: the Snow biome with its own rooms, look, ice-wall lock, enemies (snow crab, ice bat, yeti cub) and boss (the Yeti). A full safety net of tests (`npm run check`).
+
+**Next up.** Jobs marked *(side by side)* touch separate parts of the code, so two sessions can do them at the same time. Jobs marked *(rules)* all change `src/sim/world.ts` and `src/sim/level.ts`: do one of those at a time, or expect to merge by hand.
+
+1. **Play-test feedback** (owner). Nothing has been tried on real phones or over a real connection. Every balance number is a first guess. Feedback becomes tickets.
+2. **Snow hazards** *(rules)*: ice that slides you, and wind that grounds flight in marked zones (section 8). Left out of Snow so far.
+3. **Volcano biome** *(rules)*: rooms, look, a lock of its own, enemies and boss, the way Snow was done (`SNOW_ROOMS`, `biomes.ts`, `palette`, `tests/snow.test.ts` are the pattern to copy).
+4. **Accounts** *(side by side)*: back up `profile` (one small object, `src/profile.ts`) with Firebase and link Google. Blocked until the owner creates or points to a Firebase project.
+5. **Tutorial level** *(side by side, mostly `src/ui.ts` and `src/main.ts`)*: a short first-time walkthrough of the two animals' jobs.
+6. **Menu tidy-up** *(side by side, `index.html` and `src/main.ts`)*: on a small phone held sideways the menu needs scrolling to reach the friend box; difficulty settings would also live here.
+7. **Balance pass** *(rules, numbers only)*: upgrade prices, star thresholds, enemy wind-ups, tier multipliers, once there is play-test feedback.
+8. **Smaller ideas not built**: scaling enemies to the pair's upgrades, "defend the shrine", more room layouts per biome, the daily mission, the Cloudflare relay (on hold, in the backlog).
+9. **iPhone app** (step 6): after the three biomes.
+
+Each session works on its own branch and asks the owner before opening a pull request. Main changes often, so fetch and merge `origin/main` before starting and again before merging.
 
 ## 1. Decisions made so far
 
@@ -254,7 +275,7 @@ Each step ends with something you can play on your phone.
    *(Boss relics: built, waiting for play-testing.)* From play-test feedback that the Beetle King was "quite tough", even with a friend. Level 5 now has two relics in side rooms, placed last by the generator so nothing else about the level changes. The T-Rex's (Quake Stomp: Stomp reaches 165 px instead of 125 and keeps the boss's shell cracked 12 s instead of 6; Tail Sweep: Chomp grounds flying wasps) sits on an island ringed by water, so only the flying Unicorn can fetch it. The Unicorn's (Rainbow Horn: Jab and dive do 2 more damage) sits inside a ring of boulders that only the T-Rex can stomp open. Any animal that touches a relic picks it up for the animal it belongs to, and the checker makes sure both can always be fetched. The relics are optional, and the Beetle King was made a little easier as well (health 70 to 55, wasps every 15 s instead of 12), so it can be beaten without them and is comfortable with them. In tests with a computer pair and a deliberately slow T-Rex, the relics made the fight about a third shorter, with a third fewer hits taken. The computer Unicorn was also checked in the boss fight: it already deals with the wasps well (they are in the air about a fifth of the fight), and now goes for a wasp in the air before the boss, which cut wasp stings on the T-Rex a little.
    *(Together moves: built, waiting for play-testing.)* A third action button that only works while both animals are alive and within 250 px of each other: RAM for the T-Rex (0.28 s invulnerable charge, 2 damage and a sideways shove to enemies in the way) and SHIELD for the Unicorn (2 blue hearts for 8 s). 12 s recharge each, available from the start. This is the first of the "teamwork moves" from section 4, added at the owner's request to reward staying together.
 5. **Snow and Volcano, bosses, sound, polish.** Tiers, difficulty settings, tutorial level.
-   *(Snow part one built, waiting for play-testing.)* Snow opens at 10 stars in total and is picked on the menu, next to the tier. What is in: seven Snow room layouts; a snowy look (snow underfoot, pines under snow, freezing water); boulders drawn as snowdrifts and vines as frozen vines, with the same rules; and one new lock, a wall of ice across a doorway that only the Unicorn's horn can shatter and that cannot be flown over (in Snow, about half of the Unicorn-only locks are ice and half are the moat and crystal). The level checker, the computer partner, the ghost's HAUNT and online play all know about ice. Snow missions have their own best-mission records. Not in yet from section 8: Snow's own enemies and boss (it still uses the jungle's), ice that slides you, and wind that grounds flight. Those are part two.
+   *(Snow part one built, waiting for play-testing.)* Snow opens at 10 stars in total and is picked on the menu, next to the tier. What is in: seven Snow room layouts; a snowy look (snow underfoot, pines under snow, freezing water); boulders drawn as snowdrifts and vines as frozen vines, with the same rules; and one new lock, a wall of ice across a doorway that only the Unicorn's horn can shatter and that cannot be flown over (in Snow, about half of the Unicorn-only locks are ice and half are the moat and crystal). The level checker, the computer partner, the ghost's HAUNT and online play all know about ice. Snow missions have their own best-mission records. *(Snow part two built, waiting for play-testing.)* Snow now has its own creatures. The **snow crab** and the **ice bat** are the beetle and the wasp under a new look, with the same rules (Stomp cracks the crab's shell; the horn brings the bat down), so what players learned in the Jungle still works. The **yeti cub** is new and takes the place of the snapping plant: it pads closer, shows a red lane, then rolls down it; step out of the lane and it bonks into the wall and sits dizzy, or hit it while it curls up to stop it. The boss is the **Yeti**, the Beetle King the other way round: its armour is ice, a Stomp does nothing to it, and the Unicorn's horn (JAB or the landing dive) cracks it for a few seconds so both can hit it. With the Rainbow Horn relic the crack lasts twice as long. Not in yet from section 8: ice that slides you and wind that grounds flight (listed under "next up").
 6. **iPhone app.** Capacitor wrap, Sign in with Apple, App Store review.
 
 ## 14. Risks
