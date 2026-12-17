@@ -237,6 +237,8 @@ Phase 1 is a web app that can be added to the home screen, like Shanghai. Phase 
 - **Two-phone tests in the cloud**: two browser windows connected through a local PeerJS server, the method Shanghai's notes describe.
 - **Real devices**: playing across networks (one phone on mobile data) can only be checked on real phones, by you and a friend.
 
+*(Built.)* All of the above except the overnight tuning runs now exist and run by themselves on GitHub: on every push to a working branch, on every pull request, and again before anything is published; after publishing, the live site is opened to check it loads. Three things were added to the sketch: random "button mashing" games where a list of always-true facts (nobody inside a wall, hearts never below zero, an opened door never shuts) is checked after every step; tables of every enemy, lock and goal that stop the build if a new kind is added without a test; and a check that every number on an animal or enemy reaches the second phone in online play. How to use them is in the README under "Tests and checks", and the rules for keeping them up to date are in `CLAUDE.md`.
+
 ## 13. Build order
 
 Each step ends with something you can play on your phone.

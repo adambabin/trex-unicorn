@@ -127,18 +127,22 @@ export class HostSync {
   /** The guest's controls for this moment, and its animal moved to where the guest says it is. */
   applyReport(w: World, idx: number, rep: Report): Input {
     const h = w.heroes[idx];
-    const [mx, my, attack, special, ping, emote, team] = rep.i;
-    if (rep.ep === this.epoch[idx]) {
-      const [x, y, fx, fy] = rep.p;
+    // A message that arrives damaged (or from a different version of the game) must not be able to
+    // break the host's game, so anything that is not a sensible number is treated as "nothing".
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+    const [mx, my, attack, special, ping, emote, team] = Array.isArray(rep?.i) ? rep.i : [];
+    const p = Array.isArray(rep?.p) ? rep.p : [];
+    if (rep?.ep === this.epoch[idx] && p.slice(0, 4).every((v) => typeof v === 'number' && Number.isFinite(v)) && p.length >= 4) {
+      const [x, y, fx, fy] = p;
       // Believe the guest about where it is, unless that spot is inside something solid on the host's map
       // (a gate that has just shut, say). If that keeps happening, the host's position wins instead.
       if (w.canFit(x, y, h.r, h.state === 'ghost' || h.flying || !!special ? 'fly' : 'ground')) {
         h.x = x; h.y = y; h.fx = fx; h.fy = fy;
-        h.stamina = rep.s;
+        h.stamina = Math.max(0, Math.min(1, num(rep.s)));
         this.rejected = 0;
       } else if (++this.rejected > 20) { this.rejected = 0; this.epoch[idx]++; }
     }
-    return { mx, my, attack: !!attack, special: !!special, ping: !!ping, emote, team: !!team };
+    return { mx: Math.max(-1, Math.min(1, num(mx))), my: Math.max(-1, Math.min(1, num(my))), attack: !!attack, special: !!special, ping: !!ping, emote: Math.max(0, Math.min(4, Math.floor(num(emote)))), team: !!team };
   }
 }
 

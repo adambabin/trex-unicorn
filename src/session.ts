@@ -124,7 +124,10 @@ function clearSave() {
 export function savedMission(): Mission | null {
   try {
     const m = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') as Mission | null;
-    if (m && m.seed > 0 && m.index >= 1 && m.index <= LEVELS_PER_MISSION && Array.isArray(m.stars)) return m;
+    // Only a save that makes complete sense is offered; anything else is treated as "nothing saved".
+    const whole = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
+    if (m && whole(m.seed, 1, 2 ** 32) && whole(m.index, 1, LEVELS_PER_MISSION) && (m.kind === 'trex' || m.kind === 'unicorn')
+      && Array.isArray(m.stars) && m.stars.every((s) => whole(s, 0, 3)) && (m.retry === undefined || whole(m.retry, 0, 1e6))) return m;
   } catch { /* ignore */ }
   return null;
 }
