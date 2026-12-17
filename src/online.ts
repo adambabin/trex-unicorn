@@ -5,6 +5,7 @@
 import { Link, LinkStatus, Room, cleanCode, joinRoom, openRoom, randomCode } from './net';
 import { Mission, say, session, startLevel } from './session';
 import { profile } from './profile';
+import { cleanTier } from './sim/tiers';
 import { cleanLoadout } from './sim/upgrades';
 import { GuestSync, HostSync, Report, Snapshot } from './sim/sync';
 import { HeroKind, Input, World, noInput } from './sim/world';
@@ -102,7 +103,7 @@ function sendStart() {
   if (online.role !== 'host' || !room || !guestConn) return;
   hostSync.reset();
   const m = session.mission;
-  room.send(guestConn, { t: 'start', n: levelN, seed: m.seed, index: m.index, retry: m.retry ?? 0, hostKind: m.kind, stars: m.stars, ups: session.ups });
+  room.send(guestConn, { t: 'start', n: levelN, seed: m.seed, index: m.index, retry: m.retry ?? 0, tier: m.tier ?? 1, hostKind: m.kind, stars: m.stars, ups: session.ups });
 }
 
 /** The host has just built a new level. */
@@ -157,7 +158,7 @@ export function joinGame(rawCode: string) {
       if (msg.t === 'start') {
         levelN = msg.n as number;
         const kind: HeroKind = msg.hostKind === 'trex' ? 'unicorn' : 'trex';
-        const m: Mission = { seed: msg.seed as number, index: msg.index as number, kind, stars: msg.stars as number[], retry: (msg.retry as number) || 0 };
+        const m: Mission = { seed: msg.seed as number, index: msg.index as number, kind, stars: msg.stars as number[], retry: (msg.retry as number) || 0, tier: cleanTier(msg.tier) };
         session.mission = m;
         const ups = (msg.ups as unknown[]) || [];
         startLevel([cleanLoadout('trex', ups[0]), cleanLoadout('unicorn', ups[1])]);

@@ -95,6 +95,7 @@ describe('online play', () => {
           expect(Array.from(r.guest.tiles), tag).toEqual(Array.from(r.host.tiles));
           expect(r.guest.heroes.map((h) => [h.state, h.hp]), tag).toEqual(r.host.heroes.map((h) => [h.state, h.hp]));
           expect(r.worstGap, tag).toBeLessThan(160);
+          expect(r.guest.relics.map((x) => x.taken), tag).toEqual(r.host.relics.map((x) => x.taken));
         }
       }, SLOW);
     }

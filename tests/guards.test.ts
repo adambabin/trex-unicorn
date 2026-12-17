@@ -127,7 +127,7 @@ describe('online play carries everything', () => {
       }
       // And the level itself.
       expect(Array.from(guest.tiles)).toEqual(Array.from(host.tiles));
-      for (const key of ['opened', 'crystals', 'plates', 'eggs', 'beacons', 'arenas', 'seen', 'exitOpen', 'gems', 'status', 'pingBy'] as const) {
+      for (const key of ['opened', 'crystals', 'plates', 'eggs', 'beacons', 'relics', 'arenas', 'seen', 'exitOpen', 'gems', 'status', 'pingBy'] as const) {
         expect(guest[key], key).toEqual(host[key]);
       }
       expect(guest.hearts.length).toBe(host.hearts.length);

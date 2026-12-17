@@ -160,6 +160,22 @@ test('upgrades can be bought, are remembered, and change the game', async ({ pag
   expectNoProblems(problems);
 });
 
+test('harder tiers are locked until enough stars are earned, then can be picked', async ({ page }) => {
+  const problems = await openGame(page);
+  await expect(page.locator('#tier-1')).toBeEnabled();
+  await expect(page.locator('#tier-2')).toBeDisabled();
+  await expect(page.locator('#tier-3')).toBeDisabled();
+
+  await page.evaluate(() => localStorage.setItem('trex-unicorn-profile-v1', JSON.stringify({ stars: 15 })));
+  await page.reload();
+  await expect(page.locator('#tier-2')).toBeEnabled();
+  await expect(page.locator('#tier-3')).toBeDisabled();
+  await page.click('#tier-2');
+  await pick(page, 'trex');
+  expect(await peek(page, (g) => [g.session.mission.tier, g.session.world.level.tier])).toEqual([2, 2]);
+  expectNoProblems(problems);
+});
+
 test('the computer can play a whole level from start to finish on screen', async ({ page }) => {
   test.setTimeout(240_000);
   const problems = await openGame(page, '?seed=1&level=1&auto=1');

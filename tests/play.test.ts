@@ -40,6 +40,18 @@ describe('solo play', () => {
   }
 });
 
+describe('the hardest tier', () => {
+  it('can still be finished by the pair', () => {
+    for (const seed of [4, 5, 6]) {
+      for (let index = 1; index <= 5; index++) {
+        const w = new World(generateLevel(seed, index, 3));
+        run(w, 600, (w) => [botInput(w, 0, { hunt: true }), botInput(w, 1, { hunt: true })]);
+        expect(w.status, `seed ${seed} level ${index}`).toBe('won');
+      }
+    }
+  }, 60000);
+});
+
 describe('one animal alone', () => {
   it('cannot finish', () => {
     for (const idx of [0, 1]) {

@@ -70,7 +70,7 @@ export function putNear(w: World, h: Hero, x: number, y: number) {
  */
 export function watch(w: World, tag = ''): () => void {
   let time = w.time, gems = w.gems, exitOpen = w.exitOpen, eventsSeen = 0;
-  let opened = w.opened.slice(), eggs = w.eggs.map((e) => e.taken), beacons = w.beacons.map((b) => b.lit), crystals = w.crystals.map((c) => c.active);
+  let opened = w.opened.slice(), eggs = w.eggs.map((e) => e.taken), beacons = w.beacons.map((b) => b.lit), crystals = w.crystals.map((c) => c.active), relics = w.relics.map((r) => r.taken);
   const warp = w.heroes.map((h) => h.warp);
   const was = w.heroes.map((h) => ({ x: h.x, y: h.y, state: h.state }));
   const fail = (what: string): never => {
@@ -89,6 +89,8 @@ export function watch(w: World, tag = ''): () => void {
     const nowOpened = w.opened.slice(), nowEggs = w.eggs.map((e) => e.taken), nowBeacons = w.beacons.map((b) => b.lit), nowCrystals = w.crystals.map((c) => c.active);
     onlyForward(opened, nowOpened, 'lock'); onlyForward(eggs, nowEggs, 'egg');
     onlyForward(beacons, nowBeacons, 'beacon'); onlyForward(crystals, nowCrystals, 'crystal');
+    const nowRelics = w.relics.map((r) => r.taken);
+    onlyForward(relics, nowRelics, 'relic'); relics = nowRelics;
     time = w.time; gems = w.gems; exitOpen = w.exitOpen; opened = nowOpened; eggs = nowEggs; beacons = nowBeacons; crystals = nowCrystals;
     if (w.tiles.length !== w.cols * w.rows) fail('the map changed size');
 

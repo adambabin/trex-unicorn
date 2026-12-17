@@ -32,7 +32,7 @@ describe('button mashing', () => {
   it('pure mashing by both players never breaks a level', () => {
     for (let seed = 1; seed <= 8; seed++) {
       for (let index = 1; index <= 5; index++) {
-        const w = new World(generateLevel(seed, index));
+        const w = new World(generateLevel(seed, index, 1 + (seed % 3))); // all three tiers take their turn
         const a = masher(seed * 10 + index), b = masher(seed * 1000 + index);
         play(w, 45, () => [a(), b()]);
         expect(['play', 'won', 'lost']).toContain(w.status);
@@ -46,7 +46,7 @@ describe('button mashing', () => {
     let won = 0, ghosts = 0, games = 0;
     for (let seed = 30; seed <= 35; seed++) {
       for (let index = 1; index <= 5; index++) {
-        const w = new World(generateLevel(seed, index));
+        const w = new World(generateLevel(seed, index, 1 + (seed % 3)));
         const mash = [masher(seed + index), masher(seed * 77 + index)];
         const rng = makeRng(seed * 31 + index);
         let clumsy = [false, false], left = 0;

@@ -47,6 +47,27 @@ describe('the mission in progress', () => {
     expect(s.savedMission()).toMatchObject({ seed: 5, index: 2 });
   });
 
+  it('remembers which tier the mission is on, and never builds a tier that does not exist', async () => {
+    const a = await openSession();
+    a.newMission('trex', 12, 1, 3);
+    expect(a.session.world.level.tier).toBe(3);
+    vi.resetModules();
+    const b = await openSession();
+    expect(b.savedMission()!.tier).toBe(3);
+    b.resumeMission(b.savedMission()!);
+    expect(b.session.world.level.tier).toBe(3);
+    // A save with a nonsense tier still gives a playable level.
+    b.resumeMission({ seed: 12, index: 2, kind: 'trex', stars: [1], tier: 99 });
+    expect([1, 2, 3]).toContain(b.session.world.level.tier);
+  });
+
+  it('a new mission never starts on a tier the player has not opened', async () => {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ stars: 3, tier: 3 }));
+    const s = await openSession();
+    s.newMission('unicorn', 8);
+    expect(s.session.mission.tier).toBe(1);
+  });
+
   it('gives a new layout with the same goal after a loss, and counts from fresh on the next level', async () => {
     const s = await openSession();
     s.newMission('trex', 9, 3);
@@ -137,6 +158,19 @@ describe('the saved profile', () => {
     expect(p.profile.levelsWon).toBe(3);
   });
 
+  it('opens harder tiers with stars, remembers the one picked, and refuses a locked one', async () => {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ stars: 15 }));
+    const a = await openProfile();
+    expect(a.chooseTier(3)).toBe(false); // Legend needs more stars
+    expect(a.chooseTier(2)).toBe(true);
+    vi.resetModules();
+    const b = await openProfile();
+    expect(b.profile.tier).toBe(2);
+    // Harder tiers pay more gems for each star.
+    const plain = b.earnLevel(1, 3, 0, 60, 1), brave = b.earnLevel(1, 3, 0, 60, 2);
+    expect(brave).toBeGreaterThan(plain);
+  });
+
   it('never sells an upgrade the player cannot afford or already has in full', async () => {
     localStorage.setItem(PROFILE_KEY, JSON.stringify({ gems: 10000 }));
     const p = await openProfile();
@@ -160,6 +194,9 @@ describe('the saved profile', () => {
         expect(Number.isFinite(n) && n >= 0 && Number.isInteger(n), `${junk} gave ${n}`).toBe(true);
       }
       expect(p.bestTimes.length).toBe(5);
+      expect([1, 2, 3]).toContain(p.tier);
+      expect(p.bestByTier.length).toBe(3);
+      for (const n of p.bestByTier) expect(Number.isInteger(n) && n >= 0, `${junk} gave ${n}`).toBe(true);
       for (const kind of ['trex', 'unicorn'] as const) {
         for (const v of Object.values(p.ups[kind])) expect([0, 1, 2]).toContain(v);
       }
