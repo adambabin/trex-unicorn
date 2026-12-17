@@ -88,7 +88,7 @@ function decide(w: World, idx: number, opt: BotOptions): Input {
   let target: Enemy | null = null, best = Infinity;
   const myRoom = w.roomOf(me), mateRoom = mateAlive ? w.roomOf(mate) : -2;
   for (const e of w.enemies) {
-    if (isRex && w.isAirborne(e)) continue; // can't reach wasps in the air
+    if (isRex && w.isAirborne(e) && !w.powered(me)) continue; // can't reach wasps in the air (without its relic)
     if (!isRex && w.shelled(e)) continue; // horn bounces off
     const dMe = dist(e, me);
     if (!opt.hunt) {
@@ -101,7 +101,9 @@ function decide(w: World, idx: number, opt: BotOptions): Input {
     let score = steps * TILE;
     if (isRex && e.armoured && !e.cracked) score -= 60;
     if (isRex && e.grounded > 0) score -= 120;
-    if (!isRex && e.kind === 'wasp') score -= 80;
+    // Only the Unicorn can bring a wasp down, so a wasp in the air comes first, before
+    // the boss: left alone, the boss's wasps keep stinging the T-Rex for the whole fight.
+    if (!isRex && e.kind === 'wasp') score -= w.isAirborne(e) ? 320 : 80;
     if (score < best) { best = score; target = e; }
   }
 
@@ -264,7 +266,8 @@ function jobFor(w: World, me: Hero, mate: Hero, opt: BotOptions, stepsNear: (x: 
   };
 
   if (isRex) {
-    for (const b of w.squares(T.Boulder)) add(b.x, b.y, 'special', 95);
+    // Close enough once the Stomp reaches it (it can wedge on a corner if it insists on getting closer).
+    for (const b of w.squares(T.Boulder)) add(b.x, b.y, 'special', w.stompRadius(me));
     for (const v of w.squares(T.Vine)) add(v.x, v.y, 'attack', 70);
     for (const b of w.beacons) if (!b.lit && b.kind === 'stomp') add(b.x, b.y, 'special', 90);
   } else {
@@ -272,6 +275,13 @@ function jobFor(w: World, me: Hero, mate: Hero, opt: BotOptions, stepsNear: (x: 
     for (const b of w.beacons) if (!b.lit && b.kind === 'jab') add(b.x, b.y, 'attack', 80);
   }
   for (const e of w.eggs) if (!e.taken) add(e.x, e.y, 'stand', 4);
+  // Relics on the boss level. The one on an island is only reachable by flying, and the one
+  // in a ring of boulders only once they are stomped (the boulders are a job of their own above).
+  // (Only a relic it can get right onto: "beside it" is no good when the ring is in the way.)
+  const mode = isRex ? 'ground' : 'fly';
+  for (const r of w.relics) {
+    if (!r.taken && w.stepsTo(me.x, me.y, Math.floor(r.x / TILE), Math.floor(r.y / TILE), mode) >= 0) add(r.x, r.y, 'stand', 4);
+  }
   // A heart on the floor is worth a detour when hurt.
   if (me.hp < me.maxHp) for (const d of w.hearts) add(d.x, d.y, 'stand', 4);
   // Plates come after everything else nearby, so nobody waits on one while there is work to do.
@@ -288,7 +298,7 @@ function jobFor(w: World, me: Hero, mate: Hero, opt: BotOptions, stepsNear: (x: 
 function fightAsRex(w: World, me: Hero, t: Enemy, d: number, inp: Input, go: (x: number, y: number) => boolean) {
   const k = TUNE.trex;
   // Stomp when something armoured is close enough to crack.
-  const crackable = w.enemies.some((e) => w.shelled(e) && Math.hypot(e.x - me.x, e.y - me.y) < k.stompRadius + e.r - 30);
+  const crackable = w.enemies.some((e) => w.shelled(e) && Math.hypot(e.x - me.x, e.y - me.y) < w.stompRadius(me) + e.r - 30);
   if (crackable && me.spCd <= 0) { inp.special = true; return; }
   // Step back from a bite or a slam that is being wound up, unless a bite of its own can still interrupt it.
   const danger = t.state === 'windup' && (t.kind === 'plant' || (t.kind === 'boss' && t.move === 'slam') || (t.kind === 'beetle' && t.staggerRest > 0 && d < TUNE.beetle.reach + 12));
