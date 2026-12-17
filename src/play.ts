@@ -39,6 +39,8 @@ export class PlayScene extends Phaser.Scene {
   private lastNow = 0;
   private hitStop = 0;
   private ended = false;
+  /** When to show the end card (a `performance.now()` time), or 0 while the level is still going. */
+  private endAt = 0;
   private camX = 0;
   private camY = 0;
 
@@ -47,7 +49,7 @@ export class PlayScene extends Phaser.Scene {
   create() {
     this.heroG = []; this.enemyG.clear(); this.chunks = [];
     this.particles = []; this.rings = []; this.swooshes = [];
-    this.clock = 0; this.hitStop = 0; this.ended = false; this.lastNow = 0;
+    this.clock = 0; this.hitStop = 0; this.ended = false; this.endAt = 0; this.lastNow = 0;
 
     const w = session.world;
     for (let cy = 0; cy * CHUNK_H < w.rows; cy++) for (let cx = 0; cx * CHUNK_W < w.cols; cx++) this.drawChunk(cx * CHUNK_W, cy * CHUNK_H);
@@ -157,9 +159,15 @@ export class PlayScene extends Phaser.Scene {
     this.drawWorld();
     this.followCamera();
 
+    // The end card follows a moment after the level ends. Real time is used, not the game engine's
+    // clock, which runs slow on a struggling phone and would leave the player waiting.
     if (w.status !== 'play' && !this.ended) {
       this.ended = true;
-      this.time.delayedCall(900, () => session.onEnd(w.status === 'won'));
+      this.endAt = now + 900;
+    }
+    if (this.endAt && now >= this.endAt) {
+      this.endAt = 0;
+      session.onEnd(w.status === 'won');
     }
   }
 
