@@ -322,9 +322,24 @@ function dodgeCub(w: World, me: Hero, inp: Input, reach: number): boolean {
   return false;
 }
 
+/** A magma slug has marked the spot this animal is standing on: step off it, straight away from its middle. */
+function dodgeBlob(w: World, me: Hero, inp: Input): boolean {
+  if (me.flying) return false;
+  for (const e of w.enemies) {
+    if (e.kind !== 'slug' || e.state !== 'windup') continue;
+    const dx = me.x - e.dx, dy = me.y - e.dy, d = Math.hypot(dx, dy);
+    if (d > TUNE.slug.blast + 16) continue;
+    // Standing dead centre: any way out will do, so go away from the slug.
+    const n = d > 4 ? norm(dx, dy) : norm(me.x - e.x, me.y - e.y);
+    inp.mx = n.x; inp.my = n.y;
+    return true;
+  }
+  return false;
+}
+
 function fightAsRex(w: World, me: Hero, t: Enemy, d: number, inp: Input, go: (x: number, y: number) => boolean) {
   const k = TUNE.trex;
-  if (dodgeCub(w, me, inp, k.chompReach)) return;
+  if (dodgeCub(w, me, inp, k.chompReach) || dodgeBlob(w, me, inp)) return;
   // Stomp when something armoured is close enough to crack.
   const crackable = w.enemies.some((e) => w.shelled(e) && !w.hornCracks(e) && Math.hypot(e.x - me.x, e.y - me.y) < w.stompRadius(me) + e.r - 30);
   if (crackable && me.spCd <= 0) { inp.special = true; return; }
@@ -345,7 +360,7 @@ function fightAsRex(w: World, me: Hero, t: Enemy, d: number, inp: Input, go: (x:
 function fightAsUnicorn(w: World, me: Hero, t: Enemy, d: number, inp: Input, go: (x: number, y: number) => boolean) {
   const k = TUNE.unicorn;
   const reach = k.jabReach + t.r - 10;
-  if (dodgeCub(w, me, inp, k.jabReach)) { flyIfNeeded(w, me, inp); return; }
+  if (dodgeCub(w, me, inp, k.jabReach) || dodgeBlob(w, me, inp)) { flyIfNeeded(w, me, inp); return; }
   // Step away from the bite of something it cannot hurt, and from a slam.
   const bully = w.enemies.find((e) => e.state === 'windup' && (w.shelled(e) || e.kind === 'boss') && Math.hypot(e.x - me.x, e.y - me.y) < e.r + (e.kind === 'boss' ? 150 : 85));
   if (bully) { away(me, bully, inp); flyIfNeeded(w, me, inp); return; }

@@ -2,7 +2,7 @@
 // creatures and the effects.
 
 import * as Phaser from 'phaser';
-import { drawBeacon, drawBeetle, drawBlock, drawBoss, drawCub, drawYeti, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawHeart, drawIce, drawPlant, drawPlate, drawRelic, drawShrine, drawTrex, drawUnicorn, drawVine, drawWasp , palette } from './draw';
+import { drawBeacon, drawBeetle, drawBlock, drawGolem, drawWisp, drawSlug, drawSerpent, drawBoss, drawCub, drawYeti, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawHeart, drawIce, drawPlant, drawPlate, drawRelic, drawShrine, drawTrex, drawUnicorn, drawVine, drawWasp , palette } from './draw';
 import { guestFrame, hostAfterFrame, hostRemoteInput, online } from './online';
 import { say as banner, session } from './session';
 import { sfx } from './sfx';
@@ -318,6 +318,10 @@ export class PlayScene extends Phaser.Scene {
         this.burst(ev.x, ev.y, 16, 0x8f8a94, 260, 8, 500);
         this.ring(ev.x, ev.y, 8, 50, 0.3, 0xffb347, 4);
         break;
+      case 'blob':
+        this.burst(ev.x, ev.y, 18, 0xf2701d, 240, 6, 300);
+        this.ring(ev.x, ev.y, 10, TUNE.slug.blast, 0.3, 0xffb347, 5);
+        break;
       case 'bonk':
         this.say(ev.x, ev.y - 50, 'Bonk!', '#ffe066');
         this.burst(ev.x, ev.y - 10, 10, 0xffffff, 200, 5);
@@ -493,6 +497,18 @@ export class PlayScene extends Phaser.Scene {
         }
         continue;
       }
+      if (e.kind === 'slug') {
+        // The spot the slug's blob will land on: the middle fills like a countdown.
+        const p = 1 - e.t / TUNE.slug.windup, r = TUNE.slug.blast;
+        gf.fillStyle(0xff3b30, 0.16); gf.fillCircle(e.dx, e.dy, r);
+        gf.fillStyle(0xff3b30, 0.22 + p * 0.2); gf.fillCircle(e.dx, e.dy, r * p);
+        gf.lineStyle(4, 0xff3b30, 0.9); gf.strokeCircle(e.dx, e.dy, r);
+        // And the blob itself, arcing over from the slug.
+        const bx = e.x + (e.dx - e.x) * p, by = e.y + (e.dy - e.y) * p - Math.sin(p * Math.PI) * 90;
+        gf.fillStyle(0xf2701d, 1); gf.fillCircle(bx, by - 20, 9);
+        gf.fillStyle(0xfff3a0, 1); gf.fillCircle(bx - 2, by - 22, 4);
+        continue;
+      }
       if (e.kind === 'cub') {
         // The lane the cub is about to roll down.
         const p = 1 - e.t / TUNE.cub.windup, len = TUNE.cub.rollSpeed * TUNE.cub.rollTime;
@@ -596,7 +612,7 @@ export class PlayScene extends Phaser.Scene {
     for (const e of w.enemies) {
       if (e.hp >= e.maxHp || !inView(e)) continue;
       const wide = e.kind === 'boss' ? 90 : 36;
-      const y = e.y - (e.kind === 'boss' ? (w.level.biome === 'snow' ? 136 : 104) : e.kind === 'cub' ? 62 : e.kind === 'plant' ? 74 : w.isAirborne(e) ? 70 : 48);
+      const y = e.y - (e.kind === 'boss' ? (w.level.biome === 'snow' ? 136 : w.level.biome === 'volcano' ? 148 : 104) : e.kind === 'cub' ? 62 : e.kind === 'plant' ? 74 : w.isAirborne(e) ? 70 : 48);
       g.fillStyle(0x1b1b2f, 0.7); g.fillRoundedRect(e.x - wide / 2, y, wide, 6, 3);
       g.fillStyle(0xff6b6b, 1); g.fillRoundedRect(e.x - wide / 2 + 1, y + 1, (wide - 2) * (e.hp / e.maxHp), 4, 2);
     }
@@ -627,8 +643,13 @@ export class PlayScene extends Phaser.Scene {
 
   private drawEnemy(g: G, e: Enemy, time: number) {
     // In the Snow the beetle is a crab, the wasp a bat and the boss the Yeti.
-    const snow = session.world.level.biome === 'snow';
-    if (e.kind === 'beetle') drawBeetle(g, e, time, snow);
+    // In the Volcano the beetle is a rock golem, the wasp a fire wisp and the boss the Lava Serpent.
+    const snow = session.world.level.biome === 'snow', volcano = session.world.level.biome === 'volcano';
+    if (e.kind === 'slug') drawSlug(g, e, time);
+    else if (volcano && e.kind === 'beetle') drawGolem(g, e, time);
+    else if (volcano && e.kind === 'wasp') drawWisp(g, e, time);
+    else if (volcano && e.kind === 'boss') drawSerpent(g, e, time);
+    else if (e.kind === 'beetle') drawBeetle(g, e, time, snow);
     else if (e.kind === 'plant') drawPlant(g, e, time);
     else if (e.kind === 'cub') drawCub(g, e, time);
     else if (e.kind === 'boss') { if (snow) drawYeti(g, e, time); else drawBoss(g, e, time); }

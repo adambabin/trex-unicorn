@@ -18,7 +18,7 @@ import { Enemy, GameEvent, Hero, Input, TUNE, World, noInput } from './world';
 
 const TEAM_COOLDOWN = TUNE.team.cooldown;
 
-const KINDS: EnemyKind[] = ['beetle', 'plant', 'wasp', 'boss', 'cub']; // new kinds go on the end, so older numbers keep their meaning
+const KINDS: EnemyKind[] = ['beetle', 'plant', 'wasp', 'boss', 'cub', 'slug']; // new kinds go on the end, so older numbers keep their meaning
 const STATES: Enemy['state'][] = ['idle', 'chase', 'windup', 'strike', 'recover'];
 const MOVES: Enemy['move'][] = ['bite', 'slam', 'charge'];
 const HERO_STATES: Hero['state'][] = ['alive', 'ghost'];
@@ -107,7 +107,7 @@ export class HostSync {
     for (const e of w.enemies) {
       const row = [
         e.id, KINDS.indexOf(e.kind), e.room, r0(e.x), r0(e.y), e.hp, STATES.indexOf(e.state), MOVES.indexOf(e.move), r2(e.t),
-        r2(e.dx), r2(e.dy), e.fx, e.cracked ? 1 : 0, r2(e.grounded), r2(e.stun), r2(e.shell), e.awake ? 1 : 0, r0(e.vx), r0(e.vy), r2(e.spook),
+        r2(e.dx), r2(e.dy), e.fx, e.cracked ? 1 : 0, r2(e.grounded), r2(e.stun), r2(e.shell), e.awake ? 1 : 0, r0(e.vx), r0(e.vy), r2(e.spook), e.hornTurn ? 1 : 0,
       ];
       // A sleeping enemy that has not changed does not need sending again.
       const key = row.join(',');
@@ -252,14 +252,14 @@ export class GuestSync {
     w.enemies = w.enemies.filter((e) => alive.has(e.id));
     const byId = new Map(w.enemies.map((e) => [e.id, e]));
     for (const row of s.e) {
-      const [id, kind, room, x, y, hp, state, move, t, dx, dy, fx, cracked, grounded, stun, shell, awake, vx, vy, spook] = row;
+      const [id, kind, room, x, y, hp, state, move, t, dx, dy, fx, cracked, grounded, stun, shell, awake, vx, vy, spook, hornTurn] = row;
       let e = byId.get(id);
       if (!e) { e = w.spawn(KINDS[kind], x, y, room); e.id = id; } // one the boss called in
       const far = Math.hypot(x - e.x, y - e.y) > 70;
       e.x = far ? x : e.x + (x - e.x) * 0.5; e.y = far ? y : e.y + (y - e.y) * 0.5;
       if (hp < e.hp) e.hurt = 0.18;
       e.hp = hp; e.state = STATES[state]; e.move = MOVES[move]; e.t = t; e.dx = dx; e.dy = dy; e.fx = fx;
-      e.cracked = !!cracked; e.grounded = grounded; e.stun = stun; e.shell = shell; e.awake = !!awake; e.vx = vx; e.vy = vy; e.spook = spook;
+      e.cracked = !!cracked; e.grounded = grounded; e.stun = stun; e.shell = shell; e.awake = !!awake; e.vx = vx; e.vy = vy; e.spook = spook; e.hornTurn = !!hornTurn;
     }
 
     if (s.m) { for (let i = 0; i < w.tiles.length; i++) w.tiles[i] = s.m.charCodeAt(i) - 48; w.mapChanged(); }

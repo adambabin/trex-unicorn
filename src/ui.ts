@@ -351,6 +351,14 @@ export class UIScene extends Phaser.Scene {
           if (w.relics.some((r) => !r.taken)) return 'Find the Yeti and beat it. Look for the two relics on the way: they make the fight easier.';
           return 'Find the Yeti and beat it.';
         }
+        if (w.level.biome === 'volcano') {
+          // The Lava Serpent swaps: stone scales for the Stomp, glowing scales for the horn, turn by turn.
+          if (boss && boss.awake && boss.cracked) return 'Its scales are off. Hit it now! They grow back as the other kind.';
+          if (boss && boss.awake && boss.hornTurn) return isRex ? 'Its scales are GLOWING now: only your partner\'s horn can crack them. Keep clear of its charge.' : 'Its scales are GLOWING now: JAB the Lava Serpent to crack them!';
+          if (boss && boss.awake) return isRex ? 'Its scales are STONE now: STOMP beside the Lava Serpent to crack them!' : 'Its scales are STONE now: only the T-Rex\'s Stomp can crack them. Keep clear of its charge.';
+          if (w.relics.some((r) => !r.taken)) return 'Find the Lava Serpent and beat it. Look for the two relics on the way: they make the fight easier.';
+          return 'Find the Lava Serpent and beat it.';
+        }
         if (boss && boss.awake && boss.cracked && w.powered(me)) return isRex ? 'Its armour is cracked, and stays cracked longer with your Quake Stomp. Bite now!' : 'Its armour is cracked. Your Rainbow Horn hits extra hard. Jab now!';
         if (boss && boss.awake) return boss.cracked ? 'Its armour is cracked. Hit it now!' : isRex ? 'STOMP beside the Beetle King to crack its armour.' : 'The Beetle King is armoured until the T-Rex stomps. Keep clear of its charge.';
         if (w.relics.some((r) => !r.taken)) return 'Find the Beetle King and beat it. Look for the two relics on the way: they make the fight easier.';
