@@ -1,0 +1,203 @@
+// The game in a real browser, from the menu to the end-of-level card.
+// The rules themselves are tested (much faster) in tests/; these make sure the
+// pieces a player touches are wired together: menus, the picture, the thumb
+// stick and buttons, saving, and the level-finished flow.
+import { expect, test } from '@playwright/test';
+import { expectNoProblems, openGame, peek, pick, playing, winNow } from './support';
+
+test('the menu loads with nothing going wrong @live', async ({ page }) => {
+  const problems = await openGame(page);
+  await expect(page).toHaveTitle(/T-Rex/);
+  await expect(page.locator('#pick-trex')).toBeVisible();
+  await expect(page.locator('#pick-unicorn')).toBeVisible();
+  await expect(page.locator('#wallet')).toContainText('💎 0');
+  await expect(page.locator('#resume')).toBeHidden();
+  await expect(page.locator('#end')).toBeHidden();
+  await expect(page.locator('#rotate')).toBeHidden();
+  expectNoProblems(problems);
+});
+
+test('picking an animal starts a level that runs, draws and answers the keyboard @live', async ({ page }) => {
+  const problems = await openGame(page, '?seed=3&level=1');
+  await pick(page, 'unicorn');
+  expect(await peek(page, (g) => g.session.player)).toBe(1);
+  expect(await peek(page, (g) => [g.session.world.level.seed, g.session.world.level.index])).toEqual([3, 1]);
+
+  // The picture is really being drawn: a blank or one-colour screen makes a tiny image.
+  const picture = await page.locator('#game canvas').screenshot();
+  expect(picture.byteLength).toBeGreaterThan(15_000);
+
+  // Holding D walks the player's animal to the right.
+  const x0 = await peek(page, (g) => g.session.world.heroes[1].x);
+  await page.keyboard.down('d');
+  await page.waitForFunction((x) => window.__game.session.world.heroes[1].x > x + 40, x0);
+  await page.keyboard.up('d');
+  // The computer partner is playing the other animal.
+  const t0 = await peek(page, (g) => g.session.world.time);
+  await page.waitForFunction((t) => window.__game.session.world.time > t + 0.5, t0);
+  expectNoProblems(problems);
+});
+
+test('the thumb stick and the buttons work with two fingers at once', async ({ page }) => {
+  const problems = await openGame(page, '?seed=3&level=1');
+  await pick(page, 'trex');
+  await peek(page, (g) => { g.session.world.enemies.length = 0; }); // peace and quiet
+  const touch = await page.context().newCDPSession(page);
+  const fingers = (type: string, points: { x: number; y: number; id: number }[]) => touch.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: points });
+
+  // Left thumb down on the left half, then dragged right: the stick appears there and the T-Rex walks right.
+  const x0 = await peek(page, (g) => g.session.world.heroes[0].x);
+  await fingers('touchStart', [{ x: 150, y: 250, id: 1 }]);
+  await fingers('touchMove', [{ x: 230, y: 250, id: 1 }]);
+  await page.waitForFunction(() => window.__game.session.input.mx > 0.9);
+  await page.waitForFunction((x) => window.__game.session.world.heroes[0].x > x + 30, x0);
+  expect(await peek(page, (g) => g.session.touch)).toBe(true);
+
+  // Right thumb on the attack button while the left is still down.
+  const button = await peek(page, (g) => { const ui = g.game.scene.getScene('ui'); const zoom = g.game.scale.zoom; return { x: ui.attack.x * zoom, y: ui.attack.y * zoom }; });
+  await fingers('touchStart', [{ x: 230, y: 250, id: 1 }, { x: button.x, y: button.y, id: 2 }]);
+  await page.waitForFunction(() => window.__game.session.input.attack === true && window.__game.session.input.mx > 0.9);
+  await page.waitForFunction(() => window.__game.session.world.heroes[0].atkCd > 0); // the T-Rex really chomped
+
+  // Lift the right thumb: attack stops, the stick carries on. Lift the left: everything stops.
+  await fingers('touchEnd', [{ x: button.x, y: button.y, id: 2 }]);
+  await page.waitForFunction(() => window.__game.session.input.attack === false && window.__game.session.input.mx > 0.9);
+  await fingers('touchEnd', [{ x: 230, y: 250, id: 1 }]);
+  await page.waitForFunction(() => window.__game.session.input.mx === 0 && window.__game.session.input.my === 0);
+  expectNoProblems(problems);
+});
+
+test('finishing a level pays out, moves on, and the mission can be continued after closing the page', async ({ page }) => {
+  const problems = await openGame(page, '?seed=3&level=1');
+  await pick(page, 'trex');
+  await winNow(page);
+  await expect(page.locator('#end')).toBeVisible();
+  await expect(page.locator('#end-title')).toHaveText('Level 1 cleared!');
+  await expect(page.locator('#end-text')).toContainText('★');
+  await expect(page.locator('#again')).toHaveText('Level 2');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('trex-unicorn-profile-v1') || '{}'));
+  expect(saved.levelsWon).toBe(1);
+  expect(saved.stars).toBeGreaterThanOrEqual(1);
+  expect(saved.gems).toBeGreaterThanOrEqual(3); // at least the gems for one star
+
+  await page.click('#again');
+  await expect(page.locator('#end')).toBeHidden();
+  await playing(page);
+  expect(await peek(page, (g) => g.session.mission.index)).toBe(2);
+
+  // Close and reopen: the menu offers to carry on from Level 2, with the gems still there.
+  await page.goto('./');
+  await expect(page.locator('#resume')).toBeVisible();
+  await expect(page.locator('#resume')).toContainText('Level 2 of 5 as the T-Rex');
+  await expect(page.locator('#wallet')).toContainText(`💎 ${saved.gems}`);
+  await page.click('#resume');
+  await playing(page);
+  expect(await peek(page, (g) => [g.session.mission.seed, g.session.mission.index, g.session.player])).toEqual([3, 2, 0]);
+
+  // The Menu button on the end card goes back to the menu.
+  await peek(page, (g) => { for (const h of g.session.world.heroes) { h.inv = 0; g.session.world.hurtHero(h, 99, h.x, h.y); } });
+  await expect(page.locator('#end-title')).toHaveText('Both ghosts!');
+  await page.click('#to-menu');
+  await expect(page.locator('#menu')).toBeVisible();
+  expectNoProblems(problems);
+});
+
+test('losing a level offers another go with a new layout', async ({ page }) => {
+  const problems = await openGame(page, '?seed=4&level=2');
+  await pick(page, 'unicorn');
+  const before = await peek(page, (g) => Array.from(g.session.world.tiles as Uint8Array).join(''));
+  await peek(page, (g) => { for (const h of g.session.world.heroes) { h.inv = 0; g.session.world.hurtHero(h, 99, h.x, h.y); } });
+  await expect(page.locator('#end')).toBeVisible();
+  await expect(page.locator('#end-title')).toHaveText('Both ghosts!');
+  await page.click('#again');
+  await expect(page.locator('#end')).toBeHidden();
+  await playing(page);
+  expect(await peek(page, (g) => [g.session.mission.index, g.session.mission.retry])).toEqual([2, 1]);
+  expect(await peek(page, (g) => Array.from(g.session.world.tiles as Uint8Array).join(''))).not.toBe(before);
+  expect(await peek(page, (g) => g.session.world.heroes.map((h: { state: string }) => h.state))).toEqual(['alive', 'alive']);
+  expectNoProblems(problems);
+});
+
+test('the last level ends the mission and offers a new one', async ({ page }) => {
+  const problems = await openGame(page, '?seed=3&level=5');
+  await pick(page, 'trex');
+  await winNow(page); // beats the boss
+  await expect(page.locator('#end-title')).toHaveText('Mission complete!');
+  await expect(page.locator('#swap')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('trex-unicorn-mission-v1'))).toBeNull(); // nothing left to continue
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('trex-unicorn-profile-v1')!).missionsWon)).toBe(1);
+  await page.click('#swap');
+  await playing(page);
+  expect(await peek(page, (g) => [g.session.mission.index, g.session.player])).toEqual([1, 1]);
+  expectNoProblems(problems);
+});
+
+test('upgrades can be bought, are remembered, and change the game', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('trex-unicorn-profile-v1')) localStorage.setItem('trex-unicorn-profile-v1', JSON.stringify({ gems: 100 }));
+  });
+  const problems = await openGame(page, '?seed=3&level=1');
+  await page.click('#open-shop');
+  await expect(page.locator('#shop')).toBeVisible();
+  await expect(page.locator('#shop-gems')).toContainText('100');
+  await expect(page.locator('#buy-trex-hearts')).toHaveText('💎 40');
+  await page.click('#buy-trex-hearts');
+  await expect(page.locator('#shop-gems')).toContainText('60');
+  await expect(page.locator('#buy-trex-hearts')).toHaveText('💎 90');
+  await expect(page.locator('#buy-trex-hearts')).toBeDisabled(); // cannot afford the second step
+  await expect(page.locator('#buy-unicorn-attack')).toBeDisabled(); // 80 gems, only 60 left
+  await page.click('#shop-close');
+  await expect(page.locator('#wallet')).toContainText('💎 60');
+
+  await page.click('#open-records');
+  await expect(page.locator('#records-body')).toContainText('Gems in the bank');
+  await page.click('#records-close');
+
+  await page.reload();
+  await expect(page.locator('#wallet')).toContainText('💎 60');
+  await pick(page, 'trex');
+  expect(await peek(page, (g) => g.session.world.heroes[0].maxHp)).toBe(5); // 4 hearts plus the one just bought
+  expectNoProblems(problems);
+});
+
+test('the computer can play a whole level from start to finish on screen', async ({ page }) => {
+  test.setTimeout(240_000);
+  const problems = await openGame(page, '?seed=1&level=1&auto=1');
+  await pick(page, 'trex');
+  await page.waitForFunction(() => window.__game.session.world.status !== 'play', null, { timeout: 200_000 });
+  expect(await peek(page, (g) => g.session.world.status)).toBe('won');
+  await expect(page.locator('#end-title')).toHaveText('Level 1 cleared!');
+  expectNoProblems(problems);
+});
+
+test.describe('a phone held upright', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true });
+
+  test('can use the menu, is asked to turn sideways only to play, and the level waits', async ({ page }) => {
+    const problems = await openGame(page, '?seed=3&level=1');
+    await expect(page.locator('#rotate')).toBeHidden();
+    // Everything on the menu fits across the screen.
+    for (const id of ['#pick-trex', '#pick-unicorn', '#open-shop', '#open-records', '#join']) {
+      const box = (await page.locator(id).boundingBox())!;
+      expect(box.x, id).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, id).toBeLessThanOrEqual(390);
+    }
+    await page.click('#open-shop');
+    const done = (await page.locator('#shop-close').boundingBox())!;
+    expect(done.x + done.width).toBeLessThanOrEqual(390);
+    await page.click('#shop-close');
+
+    await page.click('#pick-trex');
+    await expect(page.locator('#rotate')).toBeVisible();
+    await page.waitForFunction(() => !!window.__game);
+    await page.waitForTimeout(600);
+    const t0 = await peek(page, (g) => g.session.world.time);
+    await page.waitForTimeout(600);
+    expect(await peek(page, (g) => g.session.world.time)).toBe(t0); // paused while upright
+
+    await page.setViewportSize({ width: 844, height: 390 }); // turn the phone
+    await expect(page.locator('#rotate')).toBeHidden();
+    await page.waitForFunction((t) => window.__game.session.world.time > t + 0.3, t0);
+    expectNoProblems(problems);
+  });
+});

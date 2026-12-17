@@ -30,7 +30,8 @@ function load(): Profile {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null') as Partial<Profile> | null;
     if (!raw) return p;
-    const num = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
+    // Whatever was saved, each figure comes out as a sensible whole number (never negative, never endless).
+    const num = (v: unknown) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? n : 0; };
     p.gems = num(raw.gems); p.stars = num(raw.stars); p.levelsWon = num(raw.levelsWon);
     p.missionsWon = num(raw.missionsWon); p.bestMission = num(raw.bestMission);
     if (Array.isArray(raw.bestTimes)) p.bestTimes = p.bestTimes.map((_, i) => num(raw.bestTimes![i]));

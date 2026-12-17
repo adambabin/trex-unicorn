@@ -43,6 +43,30 @@ If your friend's connection drops, the computer fills in until they are back. If
 ```bash
 npm install
 npm run dev     # play locally
-npm test        # run the tests
+npm test        # run the rules tests (about half a minute)
 npm run build   # build the site
+npm run check   # everything: rules tests, then the game played in a real browser
 ```
+
+## Tests and checks
+
+The game is checked automatically so that adding something new does not quietly break something old. Nothing is published to the live site unless every check passes.
+
+| Check | What it does | Command |
+|---|---|---|
+| **Rules tests** | Plays the game with no screen, very fast. Each rule is tried on its own (the horn bounces off a beetle until a Stomp cracks it, only the T-Rex presses the wide plate, a ghost comes back after 15 seconds...), 300 generated levels are proven finishable by the pair and by neither animal alone, and computer players finish whole missions. | `npm test` |
+| **Button mashing** | Part of the rules tests. Plays about 80 games with the controls thrown about at random, and after every step checks a list of things that must always be true: nobody inside a wall, hearts never below zero, an opened door never shuts, no broken numbers. | `npm test` |
+| **Online play, no network** | Part of the rules tests. Two copies of the game pass messages with a delay, like two phones: with lag, with a ghost, and with a friend who joins late, drops out and comes back. They must agree at the end. | `npm test` |
+| **Coverage** | Measures how much of the rules the tests actually run (nearly all of it today) and fails if that drops. | `npm run test:coverage` |
+| **Browser tests** | Opens the built game in a real Chrome sized like a phone: the menus (sideways and upright), the thumb stick and buttons with two fingers, finishing and losing a level, continuing a mission after closing the page, buying upgrades, the computer playing a whole level on screen, two browser windows playing together online, and the one-file Claude Artifact build. | `npm run e2e` |
+| **Everything** | All of the above. | `npm run check` |
+
+On GitHub these run by themselves:
+
+- on every push to a working branch and on every pull request ("Checks");
+- again on `main` before the site is published. A failure stops the publish;
+- after publishing, the live site is opened to make sure it loads and a level starts.
+
+**What the checks cannot do.** They cannot tell whether the game is fun, fair or good-looking, and they cannot try two phones on different networks (one on mobile data). Those still need a person. That is what the **Pending testing** column in the backlog is for.
+
+**Optional, in GitHub's settings:** under Settings → Branches, `main` can be protected so that nothing can be merged while "Checks" is failing.

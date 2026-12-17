@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { botInput } from '../src/sim/bot';
 import { generateLevel } from '../src/sim/level';
 import { T, World, noInput } from '../src/sim/world';
+import { SLOW, play } from './helpers';
 
-function run(w: World, seconds: number, inputs: (w: World) => ReturnType<typeof noInput>[]) {
-  const dt = 1 / 60;
-  for (let i = 0; i < seconds * 60 && w.status === 'play'; i++) w.step(dt, inputs(w));
-}
+// `play` also checks after every step that nothing impossible has happened (see helpers.ts).
+const run = play;
 const bots = (w: World) => [botInput(w, 0, { hunt: true }), botInput(w, 1, { hunt: true })];
 
 describe('two computer partners', () => {
@@ -37,7 +36,7 @@ describe('solo play', () => {
           expect(w.status, `seed ${seed} level ${index}`).toBe('won');
         }
       }
-    }, 60000);
+    }, SLOW);
   }
 });
 

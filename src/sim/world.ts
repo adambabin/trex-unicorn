@@ -1067,6 +1067,7 @@ export class World {
         const w = this.spawn('wasp', e.x + (i ? 70 : -70), e.y - 60, e.room);
         w.awake = true;
         w.bounty = 0; // or waiting for more wasps would be a way to farm gems
+        this.leash(w); // the boss may be right at the edge of its room: keep the newcomer inside
       }
     }
     if (e.state === 'windup') {

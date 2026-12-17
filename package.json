@@ -8,6 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "e2e": "tsc --noEmit && vite build && vite build --mode artifact && playwright test",
+    "check": "npm run test:coverage && npm run e2e",
     "artifact": "tsc --noEmit && vite build --mode artifact",
     "peerserver": "node scripts/peerserver.cjs"
   },
@@ -16,6 +19,8 @@
     "phaser": "^4.3.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@vitest/coverage-v8": "^2.1.9",
     "peer": "^1.0.2",
     "typescript": "^7.0.2",
     "vite": "^5.4.21",

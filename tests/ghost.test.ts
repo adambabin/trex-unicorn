@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { botInput } from '../src/sim/bot';
 import { generateLevel } from '../src/sim/level';
 import { Hero, TUNE, World, noInput } from '../src/sim/world';
+import { SLOW, play, putNear } from './helpers';
 
 const dt = 1 / 60;
-function run(w: World, seconds: number, inputs: (w: World) => ReturnType<typeof noInput>[]) {
-  for (let i = 0; i < seconds * 60 && w.status === 'play'; i++) w.step(dt, inputs(w));
-}
+// `play` also checks after every step that nothing impossible has happened (see helpers.ts).
+const run = play;
 /** Take every heart off an animal the way an enemy would. */
 function makeGhost(w: World, h: Hero) {
   h.inv = 0;
@@ -120,7 +120,7 @@ describe('a ghost', () => {
     const before = world.squares(5).length; // 5 = T.Boulder
     expect(before).toBeGreaterThan(0);
     const b = world.squares(5)[0];
-    rex.x = b.x; rex.y = b.y; // a ghost may float anywhere it is put
+    putNear(world, rex, b.x, b.y); // floating right beside it
     run(world, TUNE.ghost.hauntTime - 0.5, () => [{ ...noInput(), special: true }, noInput()]);
     expect(world.squares(5).length).toBe(before); // not yet
     run(world, 1, () => [{ ...noInput(), special: true }, noInput()]);
@@ -164,7 +164,7 @@ describe('one living animal and one ghost', () => {
           expect(w.status, `seed ${seed} level ${index}: ${p.done}/${p.need}, ${w.enemies.length} enemies left, at ${w.time.toFixed(0)}s`).toBe('won');
         }
       }
-    }, 120000);
+    }, SLOW);
   }
 
   it('the computer partner fetches its ghost friend from a nearby shrine', () => {

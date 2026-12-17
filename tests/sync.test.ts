@@ -5,17 +5,46 @@ import { botInput } from '../src/sim/bot';
 import { generateLevel } from '../src/sim/level';
 import { GuestSync, HostSync, Report, Snapshot } from '../src/sim/sync';
 import { Input, World, noInput } from '../src/sim/world';
+import { SLOW, watch } from './helpers';
 
 /** Plays one level as host and guest. `lag` is the delay each way, in sixtieths of a second. */
-function playOnline(seed: number, index: number, guestIdx: number, lag: number, seconds = 400, ghostIdx = -1) {
-  const host = new World(generateLevel(seed, index)), guest = new World(generateLevel(seed, index));
-  const hs = new HostSync(), gs = new GuestSync(guestIdx);
+/**
+ * `away` is a list of [from, to] stretches (in seconds) when the guest is not connected: before
+ * joining, or after dropping out. The computer plays the guest's animal on the host meanwhile, and
+ * when the guest (re)joins it starts from a fresh copy of the level, exactly as the real game does.
+ */
+function playOnline(seed: number, index: number, guestIdx: number, lag: number, seconds = 400, ghostIdx = -1, away: number[][] = []) {
+  const host = new World(generateLevel(seed, index));
+  let guest = new World(generateLevel(seed, index));
+  const hs = new HostSync();
+  let gs = new GuestSync(guestIdx);
   const toGuest: { at: number; msg: string }[] = [], toHost: { at: number; msg: string }[] = [];
   let guestInput: Input = noInput();
   let worstGap = 0, hostSplash = 0, snapBytes = 0, snaps = 0, wonAt = -1;
   const dt = 1 / 60;
-  let tick = 0;
+  const check = watch(host, 'host');
+  let tick = 0, connected = true;
   for (; tick < seconds * 60; tick++) {
+    const gone = away.some(([from, to]) => tick >= from * 60 && tick < to * 60);
+    if (gone) {
+      // Not connected: nothing gets through, and the computer covers for the friend.
+      connected = false; toGuest.length = 0; toHost.length = 0;
+      const both = [botInput(host, 0, { hunt: true }), botInput(host, 1, { hunt: true })];
+      host.step(dt, both);
+      hs.afterStep(host);
+      check();
+      host.events.length = 0;
+      if (host.status !== 'play') break;
+      continue;
+    }
+    if (!connected) {
+      // (Re)joining: the host starts sending everything again, and the guest builds the level afresh.
+      connected = true;
+      hs.reset();
+      guest = new World(generateLevel(seed, index));
+      gs = new GuestSync(guestIdx);
+      guestInput = noInput();
+    }
     // Messages that have "arrived" by now.
     while (toHost.length && toHost[0].at <= tick) guestInput = hs.applyReport(host, guestIdx, JSON.parse(toHost.shift()!.msg) as Report);
     while (toGuest.length && toGuest[0].at <= tick) gs.apply(guest, JSON.parse(toGuest.shift()!.msg) as Snapshot);
@@ -33,6 +62,7 @@ function playOnline(seed: number, index: number, guestIdx: number, lag: number, 
     inputs[1 - guestIdx] = hostInput; inputs[guestIdx] = guestInput;
     host.step(dt, inputs);
     hs.afterStep(host);
+    check();
     hostSplash += host.events.filter((e) => e.type === 'splash').length;
     host.events.length = 0;
     if (tick % 4 === 0) { const msg = JSON.stringify(hs.snapshot(host, 1 - guestIdx, hostInput)); snapBytes += msg.length; snaps++; toGuest.push({ at: tick + lag, msg }); }
@@ -66,7 +96,7 @@ describe('online play', () => {
           expect(r.guest.heroes.map((h) => [h.state, h.hp]), tag).toEqual(r.host.heroes.map((h) => [h.state, h.hp]));
           expect(r.worstGap, tag).toBeLessThan(160);
         }
-      }, 60000);
+      }, SLOW);
     }
   }
 
@@ -81,6 +111,43 @@ describe('online play', () => {
         expect(r.guest.heroes.map((h) => [h.state, h.hp]), tag).toEqual(r.host.heroes.map((h) => [h.state, h.hp]));
         expect(Array.from(r.guest.tiles), tag).toEqual(Array.from(r.host.tiles));
       }
-    }, 120000);
+    }, SLOW);
   }
+
+  it('a friend can join part-way, drop out and come back, and the two phones still agree at the end', () => {
+    for (const guestIdx of [0, 1]) {
+      for (const [seed, index] of [[2, 3], [3, 4]]) {
+        // Joins after 8 seconds, drops out between 18 and 26 seconds, then stays.
+        const r = playOnline(seed, index, guestIdx, 6, 600, -1, [[0, 8], [18, 26]]);
+        const tag = `seed ${seed} level ${index} guest ${guestIdx}`;
+        expect(r.host.status, tag).toBe('won');
+        expect(r.guest.status, tag).toBe('won');
+        expect(r.host.time, tag).toBeGreaterThan(27); // or the dropping out was never tested
+        expect(r.guest.enemies.length, tag).toBe(r.host.enemies.length);
+        expect(Array.from(r.guest.tiles), tag).toEqual(Array.from(r.host.tiles));
+        expect(r.guest.heroes.map((h) => [h.state, h.hp]), tag).toEqual(r.host.heroes.map((h) => [h.state, h.hp]));
+        expect(r.guest.gems, tag).toBe(r.host.gems);
+      }
+    }
+  }, SLOW);
+
+  it('a damaged message from the other phone cannot break the host\'s game', () => {
+    const host = new World(generateLevel(1, 1));
+    const hs = new HostSync();
+    const check = watch(host);
+    const junk: unknown[] = [
+      {}, null, { i: 'abc', p: 'def', s: 'x', ep: 0 }, { i: [], p: [], s: 0, ep: 0 },
+      { i: ['a', 'b', 1, 1, 1, 99, 1], p: ['x', 'y', 'z', 'w'], s: 'full', ep: 0 },
+      { i: [5, -5, 1, 0, 0, -3, 0], p: [1e9, -1e9, 0, 0], s: 99, ep: 0 },
+      { i: [0, 0, 0, 0, 0, 0, 0], p: [null, null, null, null], s: null, ep: 0 },
+    ];
+    for (const rep of junk) {
+      const input = hs.applyReport(host, 1, rep as Report);
+      expect(Math.abs(input.mx) <= 1 && Math.abs(input.my) <= 1, JSON.stringify(rep)).toBe(true);
+      host.step(1 / 60, [noInput(), input]);
+      check();
+    }
+    const uni = host.heroes[1], start = host.level.start[1];
+    expect(Math.hypot(uni.x - start.x, uni.y - start.y)).toBeLessThan(40); // none of it threw the animal across the map
+  });
 });
