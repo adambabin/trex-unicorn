@@ -36,14 +36,15 @@ export const TUNE = {
     flySpeed: 270, flyTime: 2.2, flyRegen: 0.9, flyMinStart: 0.5,
     diveRadius: 62, diveDamage: 2,
   },
-  lives: 3,
-  respawnTime: 3,
-  // An animal with no lives left becomes a ghost. It cannot fight or be hurt,
-  // but it floats over water, weighs down plates, "spooks" enemies (they lose
-  // their shell or their height and take extra damage for a while) and can
-  // slowly "haunt" the things its animal normally deals with.
+  // An animal that loses all its hearts becomes a ghost for `ghostTime` seconds,
+  // then comes back beside its partner with full hearts, as long as the partner
+  // is still alive. If both are ghosts at once, the level is lost.
+  // A ghost cannot fight or be hurt, but it floats over water, weighs down plates,
+  // "spooks" enemies (they lose their shell or their height and take extra damage
+  // for a while) and can slowly "haunt" the things its animal normally deals with.
+  ghostTime: 15,
   ghost: { speed: 190, spookRadius: 115, spookTime: 5, spookCooldown: 1.2, spookBonus: 1, hauntTime: 2.5, hauntReach: 110 },
-  // The rescue shrine: the living animal stands on it this long to bring a ghost back, once per level.
+  // The rescue shrine: the living animal stands on it this long to bring a ghost back early. It can be used again and again.
   shrineTime: 4, shrineRadius: 46,
   hurtInvulnerable: 1.0,
   // A hit that lands while an enemy is winding up cancels its attack and leaves
@@ -86,8 +87,8 @@ export interface Hero {
   kind: HeroKind;
   x: number; y: number; r: number;
   fx: number; fy: number; // facing, length 1
-  hp: number; maxHp: number; lives: number;
-  state: 'alive' | 'dead' | 'ghost'; // dead = coming back soon, ghost = no lives left
+  hp: number; maxHp: number;
+  state: 'alive' | 'ghost'; // ghost = lost all its hearts, back when `respawn` runs out
   respawn: number;
   inv: number; // seconds of invulnerability left
   hurt: number; // flash timer
@@ -96,7 +97,7 @@ export interface Hero {
   flying: boolean; flyFor: number; stamina: number; // stamina 0..1
   safeX: number; safeY: number; // last spot on solid ground
   moving: boolean;
-  wentOut: boolean; // became a ghost at some point this level
+  wentOut: boolean; // became a ghost at some point this level (costs a star)
   haunt: number; // ghost: seconds spent so far haunting the thing beside it
   warp: number; // counts each time the rules put this animal somewhere (online play watches it)
   teamCd: number; teamHeld: boolean; // together-only move: seconds until ready again, and whether its button was already down
@@ -134,7 +135,7 @@ export interface Enemy {
 export type GameEvent =
   | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
-  | { type: 'heroHurt' | 'heroDown' | 'heroBack' | 'heroGhost' | 'spook' | 'relic'; x: number; y: number; hero: number };
+  | { type: 'heroHurt' | 'heroBack' | 'heroGhost' | 'spook' | 'relic'; x: number; y: number; hero: number };
 
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
@@ -151,9 +152,8 @@ export class World {
   arenas: ('idle' | 'locked' | 'done')[];
   seen: boolean[]; // rooms a hero has been in, for the map
   exitOpen = false;
-  /** The rescue shrine: how long someone has stood on it, and whether it has been used up. */
+  /** The rescue shrine: how long someone has stood on it while their partner is a ghost. */
   shrineT = 0;
-  shrineUsed = false;
   /** Gems collected so far this level. Both players get them if the level is won. */
   gems = 0;
   /** Hearts lying on the floor, waiting to be picked up. `t` is the seconds left before each fades. */
@@ -199,7 +199,7 @@ export class World {
     const k = TUNE[kind];
     const hearts = k.hearts + up.hearts;
     return {
-      kind, x, y, r: k.radius, fx: 1, fy: 0, hp: hearts, maxHp: hearts, lives: TUNE.lives, up,
+      kind, x, y, r: k.radius, fx: 1, fy: 0, hp: hearts, maxHp: hearts, up,
       teamCd: 0, teamHeld: false, dash: 0, dashX: 0, dashY: 0, dashHit: [], shield: 0, shieldT: 0,
       state: 'alive', respawn: 0, inv: 0, hurt: 0, atkCd: 0, atkAnim: 0, pending: -1,
       spCd: 0, spAnim: 0, spPending: -1, flying: false, flyFor: 0, stamina: 1,
@@ -479,7 +479,7 @@ export class World {
     }
     // Relics: any animal (flying, or even a ghost) that touches one picks it up for the animal it belongs to.
     for (const r of this.relics) {
-      if (r.taken || !this.heroes.some((h) => h.state !== 'dead' && Math.hypot(h.x - r.x, h.y - r.y) < TUNE.relic.radius)) continue;
+      if (r.taken || !this.heroes.some((h) => Math.hypot(h.x - r.x, h.y - r.y) < TUNE.relic.radius)) continue;
       r.taken = true;
       this.events.push({ type: 'relic', x: r.x, y: r.y, hero: r.kind === 'trex' ? 0 : 1 });
     }
@@ -505,24 +505,16 @@ export class World {
     }
   }
 
-  /** The rescue shrine: a living animal standing on it brings its ghost partner back, once. */
+  /** The rescue shrine: a living animal standing on it brings its ghost partner back early. */
   private updateShrine(alive: Hero[]) {
     const s = this.level.shrine;
     const ghost = this.heroes.find((h) => h.state === 'ghost');
-    const on = !this.shrineUsed && !!ghost && alive.some((h) => !h.flying && Math.hypot(h.x - s.x, h.y - s.y) < TUNE.shrineRadius);
+    const on = !!ghost && alive.some((h) => !h.flying && Math.hypot(h.x - s.x, h.y - s.y) < TUNE.shrineRadius);
     this.shrineT = on ? this.shrineT + this.lastDt : Math.max(0, this.shrineT - this.lastDt * 2);
     if (!on || !ghost || this.shrineT < TUNE.shrineTime) return;
-    this.shrineUsed = true;
     this.shrineT = 0;
-    let x = s.x, y = s.y;
-    for (const [ox, oy] of DIRS8) {
-      if (!this.blocked(s.x + ox * 52, s.y + oy * 52, ghost.r, 'ground')) { x = s.x + ox * 52; y = s.y + oy * 52; break; }
-    }
-    ghost.x = x; ghost.y = y; ghost.safeX = x; ghost.safeY = y;
-    ghost.state = 'alive'; ghost.lives = 1; ghost.hp = ghost.maxHp; ghost.inv = 2; ghost.stamina = 1;
-    ghost.haunt = 0; ghost.flying = false; ghost.atkCd = 0; ghost.spCd = 0; ghost.warp++;
     this.events.push({ type: 'shrine', x: s.x, y: s.y });
-    this.events.push({ type: 'heroBack', x, y, hero: this.heroes.indexOf(ghost) });
+    this.bringBack(ghost, s.x, s.y, 52);
   }
 
   // ---------- Heroes ----------
@@ -588,10 +580,12 @@ export class World {
     h.atkAnim = Math.max(0, h.atkAnim - dt);
     h.spAnim = Math.max(0, h.spAnim - dt);
 
-    if (h.state === 'dead') {
-      h.respawn -= dt;
-      if (h.respawn <= 0) this.reviveHero(h, idx);
-      return;
+    // A ghost counts down to coming back. It only comes back if its partner is
+    // still alive to come back to (if not, the level is already lost).
+    if (h.state === 'ghost') {
+      h.respawn = Math.max(0, h.respawn - dt);
+      const mate = this.heroes[1 - idx];
+      if (h.respawn <= 0 && mate.state === 'alive') { this.bringBack(h, mate.safeX, mate.safeY, 50); return; }
     }
 
     h.emoteT = Math.max(0, h.emoteT - dt);
@@ -889,36 +883,28 @@ export class World {
     this.move(h, n.x * 22, n.y * 22, h.flying ? 'fly' : 'ground');
     this.events.push({ type: 'heroHurt', x: h.x, y: h.y, hero: idx });
     if (h.hp > 0) return;
-    h.lives = Math.max(0, h.lives - 1);
+    // Out of hearts: a ghost for a while.
     h.flying = false; h.pending = -1; h.spPending = -1;
     h.x = h.safeX; h.y = h.safeY;
     h.atkAnim = 0; h.spAnim = 0; h.haunt = 0; h.dash = 0; h.shield = 0;
-    if (h.lives > 0) {
-      h.state = 'dead';
-      h.respawn = TUNE.respawnTime;
-      this.events.push({ type: 'heroDown', x: h.x, y: h.y, hero: idx });
-    } else {
-      h.state = 'ghost';
-      h.wentOut = true;
-      h.atkCd = 1; // a moment to take in what happened before the first spook
-      this.events.push({ type: 'heroGhost', x: h.x, y: h.y, hero: idx });
-    }
+    h.state = 'ghost';
+    h.respawn = TUNE.ghostTime;
+    h.wentOut = true;
+    h.atkCd = 1; // a moment to take in what happened before the first spook
+    this.events.push({ type: 'heroGhost', x: h.x, y: h.y, hero: idx });
   }
 
-  private reviveHero(h: Hero, idx: number) {
-    const mate = this.heroes[1 - idx];
-    let x = h.safeX, y = h.safeY;
-    if (mate.state === 'alive') {
-      x = mate.safeX; y = mate.safeY;
-      for (const [ox, oy] of DIRS8) {
-        const px = mate.safeX + ox * 50, py = mate.safeY + oy * 50;
-        if (!this.blocked(px, py, h.r, 'ground')) { x = px; y = py; break; }
-      }
+  /** A ghost comes back to life with full hearts, on solid ground about `gap` away from (x, y). */
+  private bringBack(h: Hero, cx: number, cy: number, gap: number) {
+    let x = cx, y = cy;
+    for (const [ox, oy] of DIRS8) {
+      const px = cx + ox * gap, py = cy + oy * gap;
+      if (!this.blocked(px, py, h.r, 'ground')) { x = px; y = py; break; }
     }
     h.x = x; h.y = y; h.safeX = x; h.safeY = y;
-    h.hp = h.maxHp;
-    h.state = 'alive'; h.inv = 2; h.stamina = 1; h.warp++;
-    this.events.push({ type: 'heroBack', x, y, hero: idx });
+    h.state = 'alive'; h.hp = h.maxHp; h.inv = 2; h.stamina = 1; h.respawn = 0;
+    h.haunt = 0; h.flying = false; h.atkCd = 0; h.spCd = 0; h.warp++;
+    this.events.push({ type: 'heroBack', x, y, hero: this.heroes.indexOf(h) });
   }
 
   // ---------- Enemies ----------

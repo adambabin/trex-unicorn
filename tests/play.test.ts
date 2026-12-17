@@ -18,7 +18,7 @@ describe('two computer partners', () => {
         const w = new World(l);
         run(w, 600, bots);
         const p = w.progress();
-        console.log(`seed ${seed} L${index} ${l.objective} rooms ${l.rooms.length} locks ${l.locks.map((k) => k.type).join(',')}: ${w.status} at ${w.time.toFixed(0)}s (par ${l.par}) lives ${w.heroes.map((h) => h.lives)} progress ${p.done}/${p.need} left ${w.enemies.length}`);
+        console.log(`seed ${seed} L${index} ${l.objective} rooms ${l.rooms.length} locks ${l.locks.map((k) => k.type).join(',')}: ${w.status} at ${w.time.toFixed(0)}s (par ${l.par}) went out ${w.heroes.map((h) => h.wentOut)} progress ${p.done}/${p.need} left ${w.enemies.length}`);
         expect(w.status).toBe('won');
       });
     }

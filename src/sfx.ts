@@ -55,7 +55,6 @@ export const sfx: Record<string, () => void> = {
   enemyDead: () => { tone(500, 900, 0.08, 'square', 0.09); tone(900, 1400, 0.1, 'square', 0.08, 0.07); },
   windup: () => { tone(240, 420, 0.18, 'sawtooth', 0.04); },
   heroHurt: () => { tone(300, 110, 0.22, 'sawtooth', 0.16); },
-  heroDown: () => { tone(400, 60, 0.6, 'triangle', 0.2); },
   heroBack: () => { tone(400, 800, 0.15, 'sine', 0.14); tone(800, 1200, 0.15, 'sine', 0.12, 0.12); },
   splash: () => { noise(0.35, 0.35, 1400); },
   bridge: () => { [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.18, 'triangle', 0.14, i * 0.09)); noise(0.5, 0.2, 600); },

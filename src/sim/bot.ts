@@ -35,12 +35,9 @@ export function botInput(w: World, idx: number, opt: BotOptions = {}): Input {
 function decide(w: World, idx: number, opt: BotOptions): Input {
   const me = w.heroes[idx], mate = w.heroes[1 - idx];
   const inp = noInput();
-  if (me.state === 'dead') return inp;
   const ghost = me.state === 'ghost';
   const isRex = me.kind === 'trex';
   const mode: MoveMode = isRex && !ghost ? 'ground' : 'fly';
-  // "Here" means on the level in some form; a ghost partner can still be followed and can still call.
-  const mateHere = mate.state !== 'dead';
   const mateAlive = mate.state === 'alive';
   const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -73,7 +70,7 @@ function decide(w: World, idx: number, opt: BotOptions): Input {
   };
 
   // "Come here" from the partner beats everything except hitting what is already in reach.
-  const called = w.pingT > 0 && w.pingBy !== idx && mateHere;
+  const called = w.pingT > 0 && w.pingBy !== idx;
 
   if (ghost) {
     if (called && dist(mate, me) > 80) { go(mate.x, mate.y); return inp; }
@@ -188,7 +185,7 @@ function decide(w: World, idx: number, opt: BotOptions): Input {
   }
 
   // ---- Otherwise stay close to the partner ----
-  if (mateHere && dist(mate, me) > 110) go(mate.x, mate.y);
+  if (dist(mate, me) > 110) go(mate.x, mate.y);
   else if (!isRex && !ghost) flyIfNeeded(w, me, inp);
   return inp;
   }
@@ -252,10 +249,13 @@ function jobFor(w: World, me: Hero, mate: Hero, opt: BotOptions, stepsNear: (x: 
   const isRex = me.kind === 'trex';
   const jobs: Job[] = [];
   const mateHere = mate.state === 'alive';
-  // A ghost partner can be brought back at the shrine, once.
-  if (mate.state === 'ghost' && !w.shrineUsed) {
+  // A ghost partner can be brought back early at the shrine, if walking there
+  // and standing on it is quicker than waiting for it to come back by itself.
+  if (mate.state === 'ghost') {
     const steps = stepsNear(w.level.shrine.x, w.level.shrine.y);
-    if (steps >= 0) return { x: w.level.shrine.x, y: w.level.shrine.y, act: 'stand', near: 12, steps };
+    const speed = isRex ? TUNE.trex.speed : TUNE.unicorn.speed;
+    const left = mate.respawn - (TUNE.shrineTime - w.shrineT);
+    if (steps >= 0 && (steps * TILE) / speed < left - 1) return { x: w.level.shrine.x, y: w.level.shrine.y, act: 'stand', near: 12, steps };
   }
   // With a human partner, only do jobs in or next to the room the partner is in.
   const allowed = (x: number, y: number) => opt.hunt || !mateHere || Math.hypot(x - mate.x, y - mate.y) < 900;
