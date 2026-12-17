@@ -261,6 +261,56 @@ test('the Snow boss level shows the Yeti, and the horn cracks its ice', async ({
   expectNoProblems(problems);
 });
 
+// Phones held sideways, from a small Android to an iPhone inside Safari (whose bars take some of the height).
+for (const [width, height] of [[640, 360], [667, 375], [844, 340], [844, 390]]) {
+  test.describe(`the menu on a ${width} by ${height} screen`, () => {
+    test.use({ viewport: { width, height }, isMobile: true });
+
+    test('fits without scrolling, first time and when coming back', async ({ page }) => {
+      const problems = await openGame(page);
+      const fits = async () => {
+        // Nothing to scroll, and every button a player needs is wholly on the screen.
+        const panel = await page.locator('#menu .panel').evaluate((e) => [e.scrollHeight, e.clientHeight]);
+        expect(panel[0], 'the menu scrolls').toBeLessThanOrEqual(panel[1] + 1);
+        for (const id of ['#open-shop', '#open-records', '#open-help', '#biome-jungle', '#tier-3', '#pick-trex', '#pick-unicorn', '#with-friend', '#join-code', '#join']) {
+          const box = (await page.locator(id).boundingBox())!;
+          expect(box.y, id).toBeGreaterThanOrEqual(0);
+          expect(box.y + box.height, id).toBeLessThanOrEqual(height);
+          expect(box.x, id).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width, id).toBeLessThanOrEqual(width);
+        }
+      };
+      await fits(); // a new player: everything locked (the longest labels), no mission to continue
+      // A returning player: everything unlocked and a mission to continue.
+      await page.evaluate(() => {
+        localStorage.setItem('trex-unicorn-profile-v1', JSON.stringify({ stars: 40 }));
+        localStorage.setItem('trex-unicorn-mission-v1', JSON.stringify({ seed: 5, index: 3, kind: 'unicorn', stars: [3, 2], tier: 3, biome: 'snow' }));
+      });
+      await page.reload();
+      await expect(page.locator('#resume')).toBeVisible();
+      await fits();
+      await expect(page.locator('#resume')).toBeInViewport({ ratio: 1 });
+      expectNoProblems(problems);
+    });
+  });
+}
+
+test('How to play opens from the menu and closes again', async ({ page }) => {
+  const problems = await openGame(page);
+  await page.click('#open-help');
+  await expect(page.locator('#help')).toBeVisible();
+  await expect(page.locator('#help-body')).toContainText('STOMP');
+  await expect(page.locator('#help-body')).toContainText('J or Space');
+  await page.click('#help-close');
+  await expect(page.locator('#help')).toBeHidden();
+  // Ticking the friend box says what to do next.
+  await page.click('#with-friend');
+  await expect(page.locator('#net-msg')).toContainText('pick your animal');
+  await page.click('#with-friend');
+  await expect(page.locator('#net-msg')).toBeEmpty();
+  expectNoProblems(problems);
+});
+
 test.describe('a phone held upright', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true });
 
@@ -268,7 +318,7 @@ test.describe('a phone held upright', () => {
     const problems = await openGame(page, '?seed=3&level=1');
     await expect(page.locator('#rotate')).toBeHidden();
     // Everything on the menu fits across the screen.
-    for (const id of ['#pick-trex', '#pick-unicorn', '#open-shop', '#open-records', '#join']) {
+    for (const id of ['#pick-trex', '#pick-unicorn', '#open-shop', '#open-records', '#open-help', '#join']) {
       const box = (await page.locator(id).boundingBox())!;
       expect(box.x, id).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width, id).toBeLessThanOrEqual(390);

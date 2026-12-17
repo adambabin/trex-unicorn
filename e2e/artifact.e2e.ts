@@ -16,6 +16,7 @@ test('the Claude Artifact build is a single file that plays, with online play hi
   await page.goto(pathToFileURL(file).href + '?seed=3&level=1');
   await expect(page.locator('#menu')).toBeVisible();
   await expect(page.locator('#friend')).toBeHidden(); // connections between phones are blocked inside an artifact
+  await expect(page.locator('#help-friend')).toBeHidden(); // nor does How to play talk about friends there
   await page.click('#pick-trex');
   await page.waitForFunction(() => window.__game?.session.world.time > 0.3);
   expect(await peek(page, (g) => g.session.world.status)).toBe('play');
