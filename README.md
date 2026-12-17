@@ -31,13 +31,15 @@ Hold your phone sideways. (The menus also work with the phone upright, so you ca
 - **Snow:** at 10 stars a second place opens: pick **Snow** on the menu. It has its own room shapes and look, snowdrifts in place of boulders (STOMP flattens them), frozen vines (CHOMP), and one new lock: a **wall of ice** in a doorway that only the Unicorn's JAB can shatter, one piece at a time. It cannot be flown over. Snow has its own creatures: **snow crabs** (STOMP cracks the shell, like beetles), **ice bats** (JAB brings them down, like wasps), and **yeti cubs**, which show a red lane and then roll down it. Step out of the lane and the cub bonks into the wall and sits dizzy; or hit it while it curls up to stop it. The boss is the **Yeti**: its armour is ice, so STOMP does nothing and the Unicorn's horn is what cracks it, the opposite of the Beetle King. Some Snow rooms have a patch of **slippery ice** (you are slow to get going and keep sliding, so turn early; the Unicorn can fly over it) or a patch of **wind** with white streaks blowing across (the Unicorn cannot fly there and has to walk through). Records keeps Snow's best missions separately.
 - **Harder missions:** stars add up and are never spent. At 15 stars the **Brave** mission opens and at 40 the **Legend** mission: more enemies, wasps from the first level, a tougher Beetle King, and more gems per star. Pick the tier on the menu before choosing your animal; Records keeps your best mission at each tier.
 - Up to three stars per level: one for finishing, one if nobody lost all their hearts, one for beating the target time.
-- Leave part-way and the menu offers to continue the mission from the level you were on.
+- **Pause** (top middle of the screen, or Escape on a keyboard) stops the level. **Save and quit** goes back to the menu, which offers to continue the mission; the level you were on starts again from the beginning. Tapped an animal by mistake? Pause and quit before finishing Level 1 and the mission you had before is kept.
 
 ## Playing with a friend
 
 1. On the menu, tick **Play with a friend online** and pick your animal. The game starts straight away with the computer as your partner.
 2. Tap **Invite** at the bottom of the screen and send the link (or just tell them the 5-letter room code).
 3. Your friend opens the link and taps **Join** (or types the code on the menu). They take over the other animal where the computer left off.
+
+At the end of a level either player can tap the button to go on, and it takes both of you to the next level (or the retry) together. Pause does not stop the game when a friend is playing. If the host quits, the friend goes back to the menu; if the friend quits, the computer takes over.
 
 If your friend's connection drops, the computer fills in until they are back. If the host's connection drops, the friend's game waits and reconnects by itself. The smiley button next to COME shows a little face above your animal: 👍 ❤️ 😂 🆘.
 
@@ -61,7 +63,7 @@ The game is checked automatically so that adding something new does not quietly 
 | **Button mashing** | Part of the rules tests. Plays about 80 games with the controls thrown about at random, and after every step checks a list of things that must always be true: nobody inside a wall, hearts never below zero, an opened door never shuts, no broken numbers. | `npm test` |
 | **Online play, no network** | Part of the rules tests. Two copies of the game pass messages with a delay, like two phones: with lag, with a ghost, and with a friend who joins late, drops out and comes back. They must agree at the end. | `npm test` |
 | **Coverage** | Measures how much of the rules the tests actually run (nearly all of it today) and fails if that drops. | `npm run test:coverage` |
-| **Browser tests** | Opens the built game in a real Chrome sized like a phone: the menus (sideways and upright), the thumb stick and buttons with two fingers, finishing and losing a level, continuing a mission after closing the page, buying upgrades, the computer playing a whole level on screen, two browser windows playing together online, and the one-file Claude Artifact build. | `npm run e2e` |
+| **Browser tests** | Opens the built game in a real Chrome sized like a phone: the menus (sideways and upright), the thumb stick and buttons with two fingers, finishing and losing a level, continuing a mission after closing the page, buying upgrades, the computer playing a whole level on screen, two browser windows playing together online and moving on to the next level together, pausing and quitting to the menu, and the one-file Claude Artifact build. | `npm run e2e` |
 | **Everything** | All of the above. | `npm run check` |
 
 On GitHub these run by themselves:

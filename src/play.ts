@@ -170,7 +170,8 @@ export class PlayScene extends Phaser.Scene {
 
     // A phone held upright shows a "turn sideways" card over the game. Without a
     // friend to keep waiting, the level pauses until the phone is turned.
-    if (online.role !== 'guest' && !online.linked && upright.matches) frame = 0;
+    // The same goes for the pause card.
+    if (online.role !== 'guest' && !online.linked && (upright.matches || session.paused)) frame = 0;
 
     if (online.role === 'guest') {
       // A guest's phone follows the host. With no connection the game simply waits.

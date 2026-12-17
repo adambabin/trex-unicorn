@@ -9,7 +9,7 @@ A two-player online co-op dungeon crawler for phones. One player is the T-Rex (s
 **Built and live** (https://adambabin.github.io/trex-unicorn/), all waiting for play-testing on real phones:
 - Steps 1 to 3: the two animals, generated five-level missions, online co-op by room code, solo play with a computer partner.
 - Step 4 except accounts: ghost and rescue shrine, gems and upgrades, records, the combat pass, the together moves (RAM and SHIELD), boss relics, star tiers (Explorer, Brave, Legend).
-- Step 5 so far: the Snow biome with its own rooms, look, ice-wall lock, enemies (snow crab, ice bat, yeti cub), boss (the Yeti) and hazards (slippery ice, wind that stops flight). Snow is complete apart from play-testing. A full safety net of tests (`npm run check`).
+- Step 5 so far: the Snow biome with its own rooms, look, ice-wall lock, enemies (snow crab, ice bat, yeti cub), boss (the Yeti) and hazards (slippery ice, wind that stops flight). Snow is complete apart from play-testing. A Pause button with Save and quit (which keeps the earlier mission if an animal was tapped by mistake), and a check that both online players move on to the next level together. A full safety net of tests (`npm run check`).
 
 **Next up.** Jobs marked *(side by side)* touch separate parts of the code, so two sessions can do them at the same time. Jobs marked *(rules)* all change `src/sim/world.ts` and `src/sim/level.ts`: do one of those at a time, or expect to merge by hand.
 
