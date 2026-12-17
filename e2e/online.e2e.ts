@@ -42,13 +42,20 @@ test('a friend joins with the room code, they play together, and the computer ta
 
   // The friend walks; the host's phone sees the Unicorn move to the same place.
   await peek(host, (g) => { g.session.world.enemies.length = 0; });
-  const x0 = await peek(host, (g) => g.session.world.heroes[1].x as number);
-  await guest.keyboard.down('d');
-  await host.waitForFunction((x) => window.__game.session.world.heroes[1].x > x + 60, x0, { timeout: 20_000 });
-  await guest.keyboard.up('d');
-  await host.waitForTimeout(700);
-  const onHost = await peek(host, (g) => g.session.world.heroes[1].x as number), onGuest = await peek(guest, (g) => g.session.world.heroes[1].x as number);
-  expect(Math.abs(onHost - onGuest)).toBeLessThan(40);
+  // (Whichever way is clear: the computer was playing the Unicorn until a moment ago, so it may be standing against a wall.)
+  const spot = () => peek(host, (g) => ({ x: g.session.world.heroes[1].x as number, y: g.session.world.heroes[1].y as number }));
+  const from = await spot();
+  let moved = false;
+  for (const key of ['d', 'a', 's', 'w']) {
+    await guest.keyboard.down(key);
+    moved = await host.waitForFunction((p) => { const h = window.__game.session.world.heroes[1]; return Math.hypot(h.x - p.x, h.y - p.y) > 60; }, from, { timeout: 8_000 }).then(() => true, () => false);
+    await guest.keyboard.up(key);
+    if (moved) break;
+  }
+  expect(moved, 'the host never saw the friend\'s animal move').toBe(true);
+  await host.waitForTimeout(1000);
+  const onHost = await spot(), onGuest = await peek(guest, (g) => ({ x: g.session.world.heroes[1].x as number, y: g.session.world.heroes[1].y as number }));
+  expect(Math.hypot(onHost.x - onGuest.x, onHost.y - onGuest.y)).toBeLessThan(40);
 
   // What the host decides reaches the friend: the host's T-Rex loses a heart.
   await peek(host, (g) => { const h = g.session.world.heroes[0]; h.inv = 0; g.session.world.hurtHero(h, 1, h.x + 10, h.y); });
