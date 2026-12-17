@@ -278,6 +278,14 @@ export class UIScene extends Phaser.Scene {
       g.fillStyle(0x1b1b2f, 1); g.fillRect(sx - 2.5, sy - 5, 5, 10); g.fillRect(sx - 5, sy - 2.5, 10, 5);
       g.fillStyle(0xcfe8ff, 1); g.fillRect(sx - 1.2, sy - 4, 2.4, 8); g.fillRect(sx - 4, sy - 1.2, 8, 2.4);
     }
+    // Relics not yet picked up, once their room has been seen: a dot in the relic's colour.
+    for (const r of w.relics) {
+      const rr = w.roomOf(r);
+      if (r.taken || rr < 0 || !w.seen[rr]) continue;
+      const rx = x + (r.x / (w.cols * TILE)) * GRID_W * (cw + gap), ry = y0 + (r.y / (w.rows * TILE)) * GRID_H * (ch + gap);
+      g.fillStyle(0x1b1b2f, 1); g.fillCircle(rx, ry, 4);
+      g.fillStyle(r.kind === 'trex' ? 0xffb347 : 0xff8fd8, 1); g.fillCircle(rx, ry, 2.6);
+    }
     w.heroes.forEach((h, i) => {
       const px = x + (h.x / (w.cols * TILE)) * GRID_W * (cw + gap), py = y0 + (h.y / (w.rows * TILE)) * GRID_H * (ch + gap);
       g.fillStyle(0x1b1b2f, 1); g.fillCircle(px, py, i === session.player ? 4.5 : 3.5);
@@ -310,6 +318,10 @@ export class UIScene extends Phaser.Scene {
 
     // Is there a lock close by? Say who can open it.
     const near = (o: { x: number; y: number }, d = 260) => Math.hypot(o.x - me.x, o.y - me.y) < d;
+    // A relic close by: each animal fetches the other's.
+    const relic = w.relics.find((r) => !r.taken && near(r, 320));
+    if (relic && relic.kind === 'trex') return isRex ? 'That amber relic is yours, but it is across the water. Your partner can fly over and grab it for you.' : 'FLY over the water and grab the amber relic. It powers up the T-Rex\'s Stomp and bite.';
+    if (relic) return isRex ? 'STOMP the boulders round the rainbow relic and pick it up. It powers up your partner\'s horn.' : 'The rainbow relic is yours, but boulders are in the way. Tap COME so the T-Rex can stomp them.';
     if (w.squares(T.Boulder).some((b) => near(b))) return isRex ? 'STOMP next to the boulders to smash them.' : 'Only the T-Rex can smash boulders. Tap COME to call your partner.';
     if (w.squares(T.Vine).some((v) => near(v))) return isRex ? 'CHOMP the vines to chew a way through.' : 'Only the T-Rex can chew through vines. Tap COME to call your partner.';
     const plate = w.plates.find((p) => !w.opened[p.lock] && near(p, 420));
@@ -322,7 +334,9 @@ export class UIScene extends Phaser.Scene {
       case 'beacons': return `${objectiveText(w)}: ${p.done} of ${p.need}. T-Rex STOMPS the drums, Unicorn JABS the lanterns.`;
       case 'boss': {
         const boss = w.enemies.find((e) => e.kind === 'boss');
+        if (boss && boss.awake && boss.cracked && w.powered(me)) return isRex ? 'Its armour is cracked, and stays cracked longer with your Quake Stomp. Bite now!' : 'Its armour is cracked. Your Rainbow Horn hits extra hard. Jab now!';
         if (boss && boss.awake) return boss.cracked ? 'Its armour is cracked. Hit it now!' : isRex ? 'STOMP beside the Beetle King to crack its armour.' : 'The Beetle King is armoured until the T-Rex stomps. Keep clear of its charge.';
+        if (w.relics.some((r) => !r.taken)) return 'Find the Beetle King and beat it. Look for the two relics on the way: they make the fight easier.';
         return 'Find the Beetle King and beat it.';
       }
       default: return `Defeat every enemy: ${p.need - p.done} left`;

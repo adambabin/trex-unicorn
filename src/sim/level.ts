@@ -52,6 +52,13 @@ export interface Level {
   beacons: { x: number; y: number; kind: 'stomp' | 'jab' }[];
   exit: { x: number; y: number };
   shrine: { x: number; y: number }; // where a living animal can bring its ghost partner back
+  /**
+   * Boss level only: two relics that power up an animal for the rest of the level.
+   * `kind` is the animal it powers. The T-Rex's sits on an island that only the
+   * flying Unicorn can reach; the Unicorn's sits inside a ring of boulders that
+   * only the T-Rex can stomp open. So each animal fetches the other's.
+   */
+  relics: { x: number; y: number; kind: 'trex' | 'unicorn' }[];
   start: { x: number; y: number }[]; // [T-Rex, Unicorn]
   objective: ObjectiveType;
   budget: number;
@@ -482,11 +489,39 @@ function build(rng: Rng, seed: number, index: number, tier: number, attempt: num
   for (const r of shrineRooms) if ((shrineSpot = takeFeature(r))) break;
   const shrine = centre(shrineSpot ?? { x: e0.x0 + 7, y: e0.y0 + 5 });
 
+  // 12. Boss level: two relics in side spots, one ringed with water and one with boulders.
+  //     Also placed after everything else, on squares nothing else uses.
+  const relics: Level['relics'] = [];
+  if (objective === 'boss') {
+    const taken = [...spawns, shrine, centre(exitSpot), ...plates].map((p) => ({ x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) }));
+    const ringFree = (p: { x: number; y: number }) => {
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if (!free({ x: p.x + ox, y: p.y + oy })) return false;
+      // Keep one clear square between the ring and anything else, so nothing is walled in or buried.
+      return !taken.some((q) => Math.abs(q.x - p.x) <= 2 && Math.abs(q.y - p.y) <= 2);
+    };
+    const sideRooms = [...rooms.filter((r) => r.role === 'branch'), ...rng.shuffle(rooms.filter((r) => r.role !== 'branch' && r.role !== 'entrance' && r.role !== 'finale'))].map((r) => r.id);
+    const used: number[] = [];
+    for (const kind of rng.shuffle<'trex' | 'unicorn'>(['trex', 'unicorn'])) {
+      let spot: { x: number; y: number } | null = null;
+      // Rooms without a relic yet come first, so the two end up apart.
+      for (const room of [...sideRooms.filter((r) => !used.includes(r)), ...sideRooms]) {
+        spot = featureSpots[room].find(ringFree) ?? null;
+        if (spot) { featureSpots[room] = featureSpots[room].filter((p) => p !== spot); used.push(room); break; }
+      }
+      if (!spot) return null;
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+        if (ox || oy) tiles[at(spot.x + ox, spot.y + oy)] = kind === 'trex' ? T.Water : T.Boulder;
+      }
+      taken.push(spot);
+      relics.push({ ...centre(spot), kind });
+    }
+  }
+
   const spent = spawns.reduce((s, e) => s + ENEMY_COST[e.kind], 0);
   const par = Math.round(rooms.length * 22 + spent * 5 + locks.length * 8 + (objective === 'boss' ? 45 : 0));
   return {
     seed, index, tier, attempt, w, h, tiles, tag, rooms, cellRoom, locks, spawns, crystals, plates, eggs, beacons,
-    exit: centre(exitSpot), shrine, start, objective, budget: spent, par,
+    exit: centre(exitSpot), shrine, relics, start, objective, budget: spent, par,
   };
 }
 
@@ -589,6 +624,10 @@ export function checkLevel(l: Level): CheckResult {
   for (const b of l.beacons) if (!pair.near(b.kind === 'stomp' ? pair.rex : pair.uni, b.x, b.y, 1)) return fail('a beacon cannot be reached');
   for (const p of l.plates) if (p.heavy && pair.has(pair.uni, p) === false) return fail('a plate is walled in');
   if (!pair.has(pair.rex, l.shrine)) return fail('the shrine cannot be reached');
+  for (const r of l.relics) {
+    // The Unicorn flies to the island; the T-Rex gets close enough to stomp the boulders.
+    if (r.kind === 'trex' ? !pair.has(pair.uni, r) : !pair.near(pair.rex, r.x, r.y, 2)) return fail('a relic cannot be reached');
+  }
 
   // Neither animal may be able to get to the exit without the other.
   const rexOnly = explore(l, { trex: true, unicorn: false });
