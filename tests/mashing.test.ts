@@ -32,7 +32,8 @@ describe('button mashing', () => {
   it('pure mashing by both players never breaks a level', () => {
     for (let seed = 1; seed <= 8; seed++) {
       for (let index = 1; index <= 5; index++) {
-        const w = new World(generateLevel(seed, index, 1 + (seed % 3))); // all three tiers take their turn
+        // All three tiers and all three places take their turn (so ice, wind, vents and falling rocks get mashed on too).
+        const w = new World(generateLevel(seed, index, 1 + (seed % 3), 0, (['jungle', 'snow', 'volcano'] as const)[(seed + index) % 3]));
         const a = masher(seed * 10 + index), b = masher(seed * 1000 + index);
         play(w, 45, () => [a(), b()]);
         expect(['play', 'won', 'lost']).toContain(w.status);

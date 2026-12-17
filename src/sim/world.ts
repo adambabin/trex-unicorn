@@ -95,6 +95,11 @@ export const TUNE = {
   ice: { grip: 2.4 }, wind: { gustEvery: 0.9 },
   // Volcano. The T-Rex shoves a stone block over by walking into it for this long.
   push: { time: 0.55 },
+  // Volcano hazards. Every `period` seconds a fire vent glows for `warn` seconds
+  // and then burns for `burn`; every vent in a level goes off together. A rockfall
+  // square shows a shadow for `warn` seconds and then the rock lands (`hit` is how
+  // long it can hurt); each square keeps its own time.
+  vent: { period: 3.6, warn: 0.8, burn: 0.6 }, rocks: { period: 5.5, warn: 1.0, hit: 0.15 },
   plateRadius: 26, eggRadius: 34, exitRadius: 62, beaconRadius: 26,
 };
 
@@ -152,7 +157,7 @@ export interface Enemy {
 }
 
 export type GameEvent =
-  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd' | 'ice' | 'bonk' | 'gust' | 'block' | 'blob'; x: number; y: number }
+  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd' | 'ice' | 'bonk' | 'gust' | 'block' | 'blob' | 'burn' | 'rock'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
   | { type: 'heroHurt' | 'heroBack' | 'heroGhost' | 'spook' | 'relic'; x: number; y: number; hero: number };
 
@@ -245,11 +250,55 @@ export class World {
     return this.tiles[ty * this.cols + tx];
   }
 
-  /** What is underfoot at this spot: plain ground, slippery ice or wind (see G). */
+  /** What is underfoot at this spot: plain ground, ice, wind, a fire vent or a rockfall (see G). */
   groundAt(x: number, y: number): G {
     const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
     if (tx < 0 || ty < 0 || tx >= this.cols || ty >= this.rows) return G.Plain;
     return this.level.ground[ty * this.cols + tx];
+  }
+
+  /**
+   * What a Volcano hazard square is doing right now: 'quiet', 'warn' (glowing, or
+   * a shadow growing) or 'hit' (fire, or the rock landing). `t` runs from 0 to 1
+   * through that part, for drawing. `left` is how many seconds until it next hits
+   * (0 while it is hitting). It is worked out from the level clock alone, so both
+   * phones agree without sending anything extra.
+   */
+  hazardAt(tx: number, ty: number): { kind: G; phase: 'quiet' | 'warn' | 'hit'; t: number; left: number } {
+    const kind = tx < 0 || ty < 0 || tx >= this.cols || ty >= this.rows ? G.Plain : this.level.ground[ty * this.cols + tx];
+    if (kind !== G.Vent && kind !== G.Rocks) return { kind, phase: 'quiet', t: 0, left: Infinity };
+    const k = kind === G.Vent ? TUNE.vent : TUNE.rocks;
+    const hit = kind === G.Vent ? TUNE.vent.burn : TUNE.rocks.hit;
+    // Vents all share one clock. Each rock square starts at its own point in the cycle.
+    // (The sum below just scrambles the square's number into a fraction between 0 and 1.)
+    let n = Math.imul(ty * this.cols + tx + 1, 374761393);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    const shift = kind === G.Vent ? 0 : ((n ^ (n >>> 16)) >>> 0) / 4294967296 * k.period;
+    const at = (this.time + shift) % k.period;
+    const quiet = k.period - k.warn - hit;
+    if (at < quiet) return { kind, phase: 'quiet', t: at / quiet, left: quiet + k.warn - at };
+    if (at < quiet + k.warn) return { kind, phase: 'warn', t: (at - quiet) / k.warn, left: quiet + k.warn - at };
+    return { kind, phase: 'hit', t: (at - quiet - k.warn) / hit, left: 0 };
+  }
+
+  /**
+   * Would an animal standing at this spot be hurt by a vent or a rock now, or
+   * within `soon` seconds? A flyer is above the fire but not above the rocks.
+   */
+  hazardSoon(x: number, y: number, flying: boolean, soon: number): boolean {
+    const z = this.hazardAt(Math.floor(x / TILE), Math.floor(y / TILE));
+    if (z.kind === G.Vent) return !flying && z.left <= soon;
+    return z.kind === G.Rocks && z.left <= soon;
+  }
+
+  /** Volcano: fire from a vent burns walkers, and a landing rock hurts anyone under it. */
+  private updateHazards() {
+    for (const h of this.heroes) {
+      if (h.state !== 'alive' || h.inv > 0 || !this.hazardSoon(h.x, h.y, h.flying, 0)) continue;
+      const tx = Math.floor(h.x / TILE), ty = Math.floor(h.y / TILE);
+      this.events.push({ type: this.level.ground[ty * this.cols + tx] === G.Vent ? 'burn' : 'rock', x: h.x, y: h.y });
+      this.hurtHero(h, 1, (tx + 0.5) * TILE, (ty + 0.5) * TILE);
+    }
   }
 
   /**
@@ -448,6 +497,7 @@ export class World {
 
     this.heroes.forEach((h, i) => this.updateHero(h, i, inputs[i] ?? noInput(), dt));
     for (const e of this.enemies.slice()) this.updateEnemy(e, dt);
+    if (this.level.biome === 'volcano') this.updateHazards();
     this.separate();
     this.enemies = this.enemies.filter((e) => e.hp > 0);
     this.updateRooms();

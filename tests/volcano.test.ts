@@ -1,11 +1,12 @@
-// The Volcano biome's own rules: lava that works like water, and stone blocks
-// that only the T-Rex can shove over by walking into them.
+// The Volcano biome's own rules: lava that works like water, stone blocks that
+// only the T-Rex can shove over by walking into them, and the two things
+// underfoot that hurt: fire vents and falling rocks.
 import { describe, expect, it } from 'vitest';
-import { T, generateLevel } from '../src/sim/level';
+import { G, T, TILE, generateLevel } from '../src/sim/level';
 import { botInput } from '../src/sim/bot';
 import { GuestSync, HostSync } from '../src/sim/sync';
 import { TUNE, World, noInput } from '../src/sim/world';
-import { findLevel, makeGhost, play, putNear } from './helpers';
+import { findLevel, hold, idle, makeGhost, play, putNear } from './helpers';
 
 /** A Volcano level with a stone-block lock, enemies removed, and the squares of that lock. */
 function blockWorld() {
@@ -249,5 +250,202 @@ describe('online play in the Volcano', () => {
     expect(theirs(boss.id).hornTurn).toBe(true);
     expect(guest.hornCracks(theirs(boss.id))).toBe(true);
     expect([theirs(slug.id).state, theirs(slug.id).dx, theirs(slug.id).dy]).toEqual(['windup', 1234, 567]);
+  });
+});
+
+/** An empty Volcano level where every open floor square is one kind of ground. */
+function allGround(kind: G): World {
+  const w = new World(generateLevel(1, 2, 1, 0, 'volcano'));
+  w.enemies.length = 0;
+  w.level.ground.forEach((_, i) => { w.level.ground[i] = w.level.tiles[i] === T.Floor && w.level.tag[i] < 0 ? kind : G.Plain; });
+  return w;
+}
+const square = (h: { x: number; y: number }) => ({ tx: Math.floor(h.x / TILE), ty: Math.floor(h.y / TILE) });
+// How long a vent is quiet for, and how long before it burns, at the start of each round.
+const VENT_QUIET = TUNE.vent.period - TUNE.vent.warn - TUNE.vent.burn;
+/** Wind the level clock on (without playing) so the square this animal is on is `before` seconds from its next hit. */
+function justBefore(w: World, h: { x: number; y: number }, before: number) {
+  const { tx, ty } = square(h);
+  for (let i = 0; i < 2000 && !(w.hazardAt(tx, ty).phase !== 'hit' && w.hazardAt(tx, ty).left <= before); i++) w.time += 0.01;
+  expect(w.hazardAt(tx, ty).left).toBeGreaterThan(0);
+}
+
+describe('fire vents', () => {
+  it('are quiet, then glow as a warning, then burn, over and over, all at the same time', () => {
+    const w = allGround(G.Vent), a = square(w.heroes[0]);
+    const phase = (t: number) => { w.time = t; return w.hazardAt(a.tx, a.ty).phase; };
+    expect(phase(0.1)).toBe('quiet');
+    expect(phase(VENT_QUIET + 0.1)).toBe('warn');
+    expect(phase(VENT_QUIET + TUNE.vent.warn + 0.1)).toBe('hit');
+    expect(phase(TUNE.vent.period + 0.1)).toBe('quiet');
+    expect(phase(TUNE.vent.period * 7 + VENT_QUIET + TUNE.vent.warn + 0.1)).toBe('hit');
+    // Every vent in the level is at the same point.
+    w.time = 12.34;
+    const all = new Set<string>();
+    w.level.ground.forEach((g, i) => { if (g === G.Vent) all.add(JSON.stringify(w.hazardAt(i % w.cols, Math.floor(i / w.cols)))); });
+    expect(all.size).toBe(1);
+  });
+
+  it('burn an animal walking on them for one heart, but only once the fire comes, and only once each time', () => {
+    for (const who of [0, 1]) {
+      const w = allGround(G.Vent), h = w.heroes[who], full = h.hp;
+      // Quiet, then the whole warning: nothing happens.
+      play(w, VENT_QUIET + TUNE.vent.warn - 0.05);
+      expect(h.hp).toBe(full);
+      // The fire.
+      w.events.length = 0;
+      play(w, TUNE.vent.burn + 0.1, idle);
+      expect(h.hp).toBe(full - 1);
+      expect(w.events.filter((e) => e.type === 'burn').length).toBe(2); // one for each animal
+      // And again the next time round.
+      play(w, TUNE.vent.period);
+      expect(h.hp).toBe(full - 2);
+    }
+  });
+
+  it('do not touch a flying Unicorn, a ghost, or an animal on plain ground', () => {
+    const flying = allGround(G.Vent), uni = flying.heroes[1];
+    justBefore(flying, uni, 0.3);
+    play(flying, 0.3 + TUNE.vent.burn, hold({}, { special: true }));
+    expect(uni.flying).toBe(true);
+    expect(uni.hp).toBe(uni.maxHp);
+    expect(flying.heroes[0].hp).toBe(flying.heroes[0].maxHp - 1); // the T-Rex beside it was walking
+
+    const haunted = allGround(G.Vent);
+    makeGhost(haunted, haunted.heroes[0]);
+    haunted.events.length = 0;
+    play(haunted, TUNE.vent.period);
+    expect(haunted.heroes[0].state).toBe('ghost');
+    expect(haunted.events.filter((e) => e.type === 'burn').length).toBe(1); // only the living Unicorn beside it
+
+    const plain = allGround(G.Plain);
+    play(plain, TUNE.vent.period * 2);
+    expect(plain.heroes.map((h) => h.hp)).toEqual(plain.heroes.map((h) => h.maxHp));
+  });
+
+  it('do nothing to enemies', () => {
+    const w = new World(generateLevel(1, 2, 1, 0, 'volcano'));
+    w.level.ground.forEach((_, i) => { if (w.level.tiles[i] === T.Floor && w.level.tag[i] < 0) w.level.ground[i] = G.Vent; });
+    const hp = w.enemies.map((e) => e.hp);
+    w.heroes.forEach((h) => makeGhost(w, h)); // nobody for them to chase
+    w.status = 'play';
+    for (let i = 0; i < 60 * TUNE.vent.period * 2; i++) w.step(1 / 60, [noInput(), noInput()]);
+    expect(w.enemies.map((e) => e.hp)).toEqual(hp);
+  });
+});
+
+describe('falling rocks', () => {
+  it('land on each square at its own time', () => {
+    const w = allGround(G.Rocks);
+    w.time = 3;
+    const lefts = new Set<number>();
+    w.level.ground.forEach((g, i) => { if (g === G.Rocks) lefts.add(Math.round(w.hazardAt(i % w.cols, Math.floor(i / w.cols)).left * 10)); });
+    expect(lefts.size).toBeGreaterThan(20);
+  });
+
+  it('hurt an animal under one when it lands, flying or not, and not before', () => {
+    for (const fly of [false, true]) {
+      const w = allGround(G.Rocks), uni = w.heroes[1];
+      w.heroes[0].y -= 150; // out of the way
+      if (fly) { play(w, 0.3, hold({}, { special: true })); uni.hp = uni.maxHp; uni.inv = 0; }
+      justBefore(w, uni, 0.4);
+      expect(w.hazardAt(square(uni).tx, square(uni).ty).phase).toBe('warn'); // the shadow is showing
+      const keep = hold({}, { special: fly });
+      play(w, 0.3, keep);
+      expect(uni.hp).toBe(uni.maxHp);
+      w.events.length = 0;
+      play(w, 0.1 + TUNE.rocks.hit, keep);
+      expect(uni.flying).toBe(fly);
+      expect(uni.hp).toBe(uni.maxHp - 1);
+      expect(w.events.filter((e) => e.type === 'rock').length).toBe(1);
+    }
+  });
+
+  it('are spent on blue shield hearts first', () => {
+    const w = allGround(G.Rocks), uni = w.heroes[1];
+    uni.shield = 2; uni.shieldT = 5;
+    justBefore(w, uni, 0.05);
+    play(w, 0.05 + TUNE.rocks.hit);
+    expect(uni.shield).toBe(1);
+    expect(uni.hp).toBe(uni.maxHp);
+  });
+});
+
+describe('the computer partner and the hazards', () => {
+  it('standing where rocks fall, it keeps stepping out from under them', () => {
+    const w = allGround(G.Rocks);
+    play(w, TUNE.rocks.period * 4, (world) => [botInput(world, 0), botInput(world, 1)]);
+    expect(w.heroes.map((h) => h.hp)).toEqual(w.heroes.map((h) => h.maxHp));
+    // (An animal that just stands there is hit every time.)
+    const still = allGround(G.Rocks);
+    play(still, TUNE.rocks.period * 2);
+    expect(still.heroes[0].hp).toBeLessThan(still.heroes[0].maxHp);
+  });
+
+  it('waits at the edge of vents that are about to burn, then crosses when they are quiet', () => {
+    const w = allGround(G.Plain), rex = w.heroes[0];
+    // On its own in this level the T-Rex heads off to the left, to a job of its own.
+    // Put a band of vents two squares wide right across its way.
+    const x1 = Math.floor(rex.x / TILE) - 1;
+    w.level.ground.forEach((_, i) => { const tx = i % w.cols; if ((tx === x1 || tx === x1 - 1) && w.level.tiles[i] === T.Floor && w.level.tag[i] < 0) w.level.ground[i] = G.Vent; });
+    w.time = VENT_QUIET; // the vents are just starting to glow
+    let waited = 0;
+    play(w, TUNE.vent.period * 2, (world) => [botInput(world, 0), noInput()], (world) => {
+      const z = world.hazardAt(square(rex).tx, square(rex).ty);
+      expect(z.kind === G.Vent && z.phase === 'hit').toBe(false); // never on a vent while it burns
+      if (rex.x > x1 * TILE && world.time < VENT_QUIET + TUNE.vent.warn) waited++;
+    });
+    expect(waited).toBeGreaterThan(30); // it stood and waited through the warning
+    expect(rex.hp).toBe(rex.maxHp);
+    expect(rex.x).toBeLessThan((x1 - 1) * TILE); // and then it got across
+  });
+});
+
+describe('where the vents and rocks are put', () => {
+  it('only in the Volcano, on open floor, away from lava and from things to stand on, and never in the first room', () => {
+    let vents = 0, rocks = 0;
+    for (let seed = 1; seed <= 12; seed++) for (let index = 1; index <= 5; index++) {
+      const l = generateLevel(seed, index, 1, 0, 'volcano');
+      const lavaNear = (i: number, d: number) => {
+        for (let oy = -d; oy <= d; oy++) for (let ox = -d; ox <= d; ox++) {
+          const t = l.tiles[i + oy * l.w + ox];
+          if (t === T.Water || t === T.Bridge) return true;
+        }
+        return false;
+      };
+      const things = [...l.start, l.shrine, l.exit, ...l.plates, ...l.crystals, ...l.eggs, ...l.beacons, ...l.relics];
+      l.ground.forEach((g, i) => {
+        if (g === G.Plain) return;
+        expect([G.Vent, G.Rocks]).toContain(g); // never Snow's ice or wind
+        if (g === G.Vent) vents++; else rocks++;
+        expect(l.tiles[i]).toBe(T.Floor);
+        expect(l.tag[i]).toBe(-1);
+        expect(lavaNear(i, g === G.Rocks ? 2 : 1)).toBe(false);
+        const x = ((i % l.w) + 0.5) * TILE, y = (Math.floor(i / l.w) + 0.5) * TILE;
+        expect(things.some((p) => Math.abs(p.x - x) < TILE && Math.abs(p.y - y) < TILE)).toBe(false);
+        const room = l.rooms[0];
+        expect(i % l.w >= room.x0 && i % l.w < room.x0 + 15 && Math.floor(i / l.w) >= room.y0 && Math.floor(i / l.w) < room.y0 + 11).toBe(false);
+        if (index === 1) expect(g).toBe(G.Vent); // no falling rocks on Level 1
+      });
+    }
+    expect(vents).toBeGreaterThan(100);
+    expect(rocks).toBeGreaterThan(50);
+  });
+
+  it('the same seed always gives the same vents and rocks', () => {
+    for (let index = 1; index <= 5; index++) expect(generateLevel(4, index, 1, 0, 'volcano').ground).toEqual(generateLevel(4, index, 1, 0, 'volcano').ground);
+  });
+});
+
+describe('online play with hazards', () => {
+  it("the guest's vents and rocks keep time with the host's", () => {
+    const make = () => allGround(G.Rocks);
+    const host = make(), guest = make();
+    play(host, 7.3);
+    const snap = JSON.parse(JSON.stringify(new HostSync().snapshot(host, 0, noInput())));
+    new GuestSync(1).apply(guest, snap);
+    const { tx, ty } = square(host.heroes[0]);
+    expect(guest.hazardAt(tx, ty).phase).toBe(host.hazardAt(tx, ty).phase);
+    expect(Math.abs(guest.hazardAt(tx, ty).left - host.hazardAt(tx, ty).left)).toBeLessThan(0.02);
   });
 });

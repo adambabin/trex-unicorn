@@ -267,6 +267,28 @@ test('the Volcano is locked until enough stars are earned, then can be picked an
   expectNoProblems(problems);
 });
 
+test('a fire vent in the Volcano warns, then burns an animal standing on it', async ({ page }) => {
+  // Volcano seed 2, level 3 has a patch of fire vents.
+  const problems = await openGame(page, '?seed=2&level=3&biome=volcano');
+  await pick(page, 'trex');
+  // Stand the T-Rex on a vent (no enemies about, partner kept still and out of the way).
+  const hearts = await page.evaluate(`(() => {
+    const w = window.__game.session.world, h = w.heroes[0];
+    w.enemies.length = 0;
+    const step = w.step;
+    w.step = function (dt, inp) { inp[1] = { mx: 0, my: 0 }; return step.call(this, dt, inp); };
+    const i = w.level.ground.indexOf(3);
+    if (i < 0) return -1;
+    h.x = (i % w.cols + 0.5) * 48; h.y = (Math.floor(i / w.cols) + 0.5) * 48; h.safeX = h.x; h.safeY = h.y; h.warp++;
+    return h.hp;
+  })()`) as number;
+  expect(hearts).toBeGreaterThan(0);
+  // The hint says what the vents do, and within one round of the vents the fire takes a heart.
+  await page.waitForFunction(() => (window.__game.game.scene.getScene('ui') as unknown as { hint: { text: string } }).hint.text.includes('Fire vents'));
+  await page.waitForFunction((hp) => window.__game.session.world.heroes[0].hp === hp - 1, hearts, { timeout: 8000 });
+  expectNoProblems(problems);
+});
+
 test('the T-Rex shoves a stone block over by walking into it', async ({ page }) => {
   // Volcano seed 1, level 2 has stone blocks in a doorway.
   const problems = await openGame(page, '?seed=1&level=2&biome=volcano');

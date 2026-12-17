@@ -84,7 +84,8 @@ export function putNear(w: World, h: Hero, x: number, y: number) {
  */
 export function watch(w: World, tag = ''): () => void {
   // Ice and wind are only ever on open floor (never in a wall, in water or under a lock).
-  w.level.ground.forEach((g, i) => { if (g && (w.level.tiles[i] !== T.Floor || w.level.tag[i] >= 0)) throw new Error(`${tag} ice or wind on a square that is not open floor`); });
+  // The same goes for the Volcano's fire vents and falling rocks.
+  w.level.ground.forEach((g, i) => { if (g && (w.level.tiles[i] !== T.Floor || w.level.tag[i] >= 0)) throw new Error(`${tag} special ground (ice, wind, vent or rocks) on a square that is not open floor`); });
   let time = w.time, gems = w.gems, exitOpen = w.exitOpen, eventsSeen = 0;
   let opened = w.opened.slice(), eggs = w.eggs.map((e) => e.taken), beacons = w.beacons.map((b) => b.lit), crystals = w.crystals.map((c) => c.active), relics = w.relics.map((r) => r.taken);
   const warp = w.heroes.map((h) => h.warp);

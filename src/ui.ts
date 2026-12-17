@@ -323,6 +323,9 @@ export class UIScene extends Phaser.Scene {
     const under = w.groundAt(me.x, me.y);
     if (under === G.Wind && !isRex) return 'Too windy to fly here! Walk through the wind, then take off again.';
     if (under === G.Slick && !(me.kind === 'unicorn' && me.flying)) return isRex ? 'Slippery ice! You keep sliding, so turn early.' : 'Slippery ice! You keep sliding, so turn early. Or FLY over it.';
+    // Volcano underfoot, the same way.
+    if (under === G.Vent && !(me.kind === 'unicorn' && me.flying)) return isRex ? 'Fire vents! When they glow, get off: fire is coming. Cross while they are dark.' : 'Fire vents! When they glow, get off, or FLY over the fire.';
+    if (under === G.Rocks) return 'Falling rocks! A shadow shows where the next one lands. Keep moving.';
     const wet = w.level.biome === 'volcano' ? 'lava' : 'water';
     // A relic close by: each animal fetches the other's.
     const relic = w.relics.find((r) => !r.taken && near(r, 320));

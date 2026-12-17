@@ -27,9 +27,12 @@ export const cleanBiome = (v: unknown): Biome => (v === 'snow' || v === 'volcano
  * What is underfoot on a floor square. It never blocks anyone, so it lives in its
  * own list (`Level.ground`) beside the map instead of being a kind of square.
  * Slick: frozen ground that anyone walking slides on. Wind: a cold gust that
- * nobody can fly in. Both are only found in the Snow.
+ * nobody can fly in. Both are only found in the Snow. Vent: a crack that shoots
+ * fire every few seconds and burns anyone walking on it. Rocks: a spot where a
+ * rock lands every few seconds, on walkers and flyers alike. Those two are only
+ * found in the Volcano.
  */
-export enum G { Plain = 0, Slick = 1, Wind = 2 }
+export enum G { Plain = 0, Slick = 1, Wind = 2, Vent = 3, Rocks = 4 }
 export type ObjectiveType = 'clear' | 'eggs' | 'beacons' | 'boss';
 
 /** Is a square of this kind blocked for a walker (ground) or a flyer (fly)? */
@@ -723,10 +726,11 @@ function build(rng: Rng, seed: number, index: number, tier: number, attempt: num
     }
   }
 
-  // 13. Snow only: patches of slippery ice and windy zones on open floor. They block
-  //     nobody, and they use dice of their own, so nothing above changes.
+  // 13. Snow and Volcano only: patches of special ground on open floor. In Snow,
+  //     slippery ice and windy zones. In the Volcano, fire vents and falling rocks.
+  //     They block nobody, and they use dice of their own, so nothing above changes.
   const ground = new Uint8Array(w * h);
-  if (biome === 'snow') {
+  if (biome === 'snow' || biome === 'volcano') {
     const dice = makeRng(Math.floor(rng.next() * 4294967296)); // the very last use of the level's own dice
     const things = [...start, shrine, centre(exitSpot), ...plates, ...crystals, ...eggs, ...beacons, ...relics].map((p) => ({ x: Math.floor(p.x / TILE), y: Math.floor(p.y / TILE) }));
     // Is there water (or a bridge-to-be) within `d` squares?
@@ -740,8 +744,10 @@ function build(rng: Rng, seed: number, index: number, tier: number, attempt: num
     for (const r of rooms) {
       if (r.role === 'entrance') continue; // the first room stays plain, to learn the controls in
       const roll = dice.next();
-      // About four rooms in ten get ice and two in ten get wind (no wind on Level 1).
-      const kind = roll < 0.42 ? G.Slick : roll < 0.64 && index > 1 ? G.Wind : G.Plain;
+      // Snow: about four rooms in ten get ice and two in ten get wind (no wind on Level 1).
+      // Volcano: about four in ten get fire vents and two in ten get falling rocks (none on Level 1).
+      const [common, rare] = biome === 'snow' ? [G.Slick, G.Wind] : [G.Vent, G.Rocks];
+      const kind = roll < 0.42 ? common : roll < 0.64 && index > 1 ? rare : G.Plain;
       const pw = 4 + dice.int(4), ph = 3 + dice.int(3);
       const px = r.x0 + 2 + dice.int(ROOM_W - 3 - pw), py = r.y0 + 2 + dice.int(ROOM_H - 3 - ph);
       if (kind === G.Plain) continue;
@@ -751,7 +757,8 @@ function build(rng: Rng, seed: number, index: number, tier: number, attempt: num
         if (things.some((q) => Math.abs(q.x - x) <= 1 && Math.abs(q.y - y) <= 1)) continue;
         // Ice stays a square back from water so nobody slides in. Wind stays two
         // back, so the Unicorn always has calm ground to take off from at a shore.
-        if (wet(x, y, kind === G.Wind ? 2 : 1)) continue;
+        // Vents and rocks keep the same distances from lava, so a hit never knocks anyone in.
+        if (wet(x, y, kind === G.Wind || kind === G.Rocks ? 2 : 1)) continue;
         ground[i] = kind;
       }
     }
