@@ -19,15 +19,15 @@ Hold your phone sideways. (The menus also work with the phone upright, so you ca
 
 - Left thumb moves: the stick appears where you put your thumb and stays there until you lift it. Right thumb uses the buttons. **COME** calls your partner to you.
 - Keyboard: WASD or arrows to move, J or Space to attack, K or Shift for the special, L to call your partner.
-- Each animal has 3 lives per level. Lose all your hearts and you come back beside your partner after 3 seconds. Out of lives: you become a **ghost**. A ghost cannot fight or be hurt, but it floats over water, weighs down plates, and its two buttons change: **SPOOK** makes nearby enemies lose their shell or their height and take extra damage for a few seconds, and holding **HAUNT** beside a boulder, vine, crystal or beacon slowly does your animal's job there.
-- Each level has one **rescue shrine** (a stone with a heart; a pale arrow points to it). The living animal stands on it for 4 seconds and the ghost comes back with one life. It works once per level.
+- There are no lives to count. Lose all your hearts and you become a **ghost** for 15 seconds, then come back beside your partner with full hearts, as long as your partner is still alive. A ghost cannot fight or be hurt, but it floats over water, weighs down plates, and its two buttons change: **SPOOK** makes nearby enemies lose their shell or their height and take extra damage for a few seconds, and holding **HAUNT** beside a boulder, vine, crystal or beacon slowly does your animal's job there.
+- Each level has one **rescue shrine** (a stone with a heart; a pale arrow points to it while one of you is a ghost). The living animal stands on it for 4 seconds and the ghost comes back straight away instead of waiting. It works every time.
 - If both of you are ghosts at once, the level starts again with a new layout.
 - Some rooms are ambushes: once you are both inside, the doors shut until everything in there is beaten.
 - The little map under your hearts shows the rooms you have visited. A gold arrow points to the way out once it opens.
 - **Fighting:** an enemy about to attack shows a **!** and a red circle on the floor that fills up like a countdown. The circle is exactly where the bite lands, so step out of it. Or hit the enemy while it is winding up to stop the attack ("Stopped!"); the same enemy cannot be stopped twice in a row, so step away from its next one. Some beaten enemies leave a heart; walk over it when hurt.
 - **Together moves:** while the two animals are close (a faint gold thread joins them), a third button lights up. The T-Rex gets **RAM**: a short charge that cannot be hurt and knocks enemies aside. The Unicorn gets **SHIELD**: two blue hearts that soak up hits for 8 seconds. Each takes 12 seconds to recharge. Apart, the button is dim; tap COME to call the computer partner over.
 - **Gems and upgrades:** every beaten enemy drops a gem, and each star at the end of a level is worth 3 more. Spend them on the menu under **Upgrades**: more hearts, a quicker Stomp or longer flight, and a harder bite or jab, for each animal. Upgrades are saved on your phone and stay with you whoever you play with; in solo play the computer partner uses the ones you bought for its animal. **Records** shows your star total, missions finished and fastest times.
-- Up to three stars per level: one for finishing, one if nobody became a ghost, one for beating the target time.
+- Up to three stars per level: one for finishing, one if nobody lost all their hearts, one for beating the target time.
 - Leave part-way and the menu offers to continue the mission from the level you were on.
 
 ## Playing with a friend

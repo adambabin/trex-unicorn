@@ -8,18 +8,15 @@ const dt = 1 / 60;
 function run(w: World, seconds: number, inputs: (w: World) => ReturnType<typeof noInput>[]) {
   for (let i = 0; i < seconds * 60 && w.status === 'play'; i++) w.step(dt, inputs(w));
 }
-/** Take every life off an animal the way an enemy would. */
+/** Take every heart off an animal the way an enemy would. */
 function makeGhost(w: World, h: Hero) {
-  for (let i = 0; i < 40 && h.state !== 'ghost'; i++) {
-    h.inv = 0;
-    w.hurtHero(h, 99, h.x, h.y);
-    if (h.state === 'dead') { h.respawn = 0; w.step(dt, [noInput(), noInput()]); }
-  }
+  h.inv = 0;
+  w.hurtHero(h, 99, h.x, h.y);
   expect(h.state).toBe('ghost');
 }
 const quiet = (w: World) => { w.enemies.length = 0; };
 
-describe('running out of lives', () => {
+describe('running out of hearts', () => {
   it('turns an animal into a ghost that cannot be hurt', () => {
     const w = new World(generateLevel(3, 1));
     const rex = w.heroes[0];
@@ -36,6 +33,31 @@ describe('running out of lives', () => {
     w.step(dt, [noInput(), noInput()]);
     expect(w.status).toBe('play');
     makeGhost(w, w.heroes[1]);
+    w.step(dt, [noInput(), noInput()]);
+    expect(w.status).toBe('lost');
+  });
+
+  it(`brings a ghost back beside its partner after ${TUNE.ghostTime} seconds, as often as needed`, () => {
+    const w = new World(generateLevel(3, 1));
+    quiet(w);
+    const [rex, uni] = w.heroes;
+    for (let time = 0; time < 3; time++) {
+      makeGhost(w, uni);
+      run(w, TUNE.ghostTime - 0.5, () => [noInput(), noInput()]);
+      expect(uni.state).toBe('ghost');
+      run(w, 1, () => [noInput(), noInput()]);
+      expect(uni.state).toBe('alive');
+      expect(uni.hp).toBe(uni.maxHp);
+      expect(Math.hypot(uni.x - rex.x, uni.y - rex.y)).toBeLessThan(120);
+    }
+  });
+
+  it('loses the level if the partner falls before the ghost is back', () => {
+    const w = new World(generateLevel(3, 1));
+    quiet(w);
+    makeGhost(w, w.heroes[1]);
+    run(w, TUNE.ghostTime - 2, () => [noInput(), noInput()]);
+    makeGhost(w, w.heroes[0]);
     w.step(dt, [noInput(), noInput()]);
     expect(w.status).toBe('lost');
   });
@@ -107,37 +129,35 @@ describe('a ghost', () => {
 });
 
 describe('the rescue shrine', () => {
-  it('brings a ghost back with one life, once', () => {
+  it('brings a ghost back early, every time', () => {
     const w = new World(generateLevel(3, 1));
     quiet(w);
     const [rex, uni] = w.heroes;
-    makeGhost(w, uni);
     rex.x = w.level.shrine.x; rex.y = w.level.shrine.y;
-    run(w, TUNE.shrineTime - 0.5, () => [noInput(), noInput()]);
-    expect(uni.state).toBe('ghost');
-    run(w, 1, () => [noInput(), noInput()]);
-    expect(uni.state).toBe('alive');
-    expect(uni.lives).toBe(1);
-    expect(w.shrineUsed).toBe(true);
-    // A second time does nothing.
-    makeGhost(w, uni);
-    run(w, TUNE.shrineTime + 2, () => [noInput(), noInput()]);
-    expect(uni.state).toBe('ghost');
+    for (let time = 0; time < 2; time++) {
+      makeGhost(w, uni);
+      run(w, TUNE.shrineTime - 0.5, () => [noInput(), noInput()]);
+      expect(uni.state).toBe('ghost');
+      run(w, 1, () => [noInput(), noInput()]);
+      expect(uni.state).toBe('alive');
+      expect(uni.hp).toBe(uni.maxHp);
+    }
   });
 });
 
 describe('one living animal and one ghost', () => {
-  // The shrine is switched off here, so the ghost has to stay a ghost to the end.
+  // The ghost is kept a ghost to the end here (its timer never runs out and the shrine is moved off the map).
   for (const ghostIdx of [0, 1]) {
     it(`can still finish with a ghost ${ghostIdx ? 'unicorn' : 'T-Rex'}`, () => {
       for (const seed of [1, 2, 3, 11]) {
         for (let index = 1; index <= 4; index++) {
           const w = new World(generateLevel(seed, index));
           makeGhost(w, w.heroes[ghostIdx]);
-          w.shrineUsed = true;
-          const live = w.heroes[1 - ghostIdx];
+          w.level.shrine = { x: -9999, y: -9999 };
+          const ghost = w.heroes[ghostIdx], live = w.heroes[1 - ghostIdx];
           run(w, 900, (w) => {
-            live.lives = 3; // this test is about whether it is possible, not about how hard it is
+            ghost.respawn = 99;
+            live.inv = 1; // this test is about whether it is possible, not about how hard it is
             return [botInput(w, 0, { hunt: true }), botInput(w, 1, { hunt: true })];
           });
           const p = w.progress();
@@ -147,12 +167,15 @@ describe('one living animal and one ghost', () => {
     }, 120000);
   }
 
-  it('the computer partner fetches its ghost friend from the shrine', () => {
+  it('the computer partner fetches its ghost friend from a nearby shrine', () => {
     const w = new World(generateLevel(3, 1));
     quiet(w);
+    const uni = w.heroes[1];
+    uni.x = w.level.shrine.x + 100; uni.y = w.level.shrine.y;
+    expect(w.canFit(uni.x, uni.y, uni.r, 'fly')).toBe(true);
     makeGhost(w, w.heroes[0]);
-    run(w, 60, (w) => [noInput(), botInput(w, 1)]);
-    expect(w.heroes[0].state).toBe('alive');
+    run(w, TUNE.ghostTime - 3, (w) => [noInput(), botInput(w, 1)]);
+    expect(w.heroes[0].state).toBe('alive'); // sooner than waiting it out
   });
 });
 

@@ -20,12 +20,12 @@ function playOnline(seed: number, index: number, guestIdx: number, lag: number, 
     while (toHost.length && toHost[0].at <= tick) guestInput = hs.applyReport(host, guestIdx, JSON.parse(toHost.shift()!.msg) as Report);
     while (toGuest.length && toGuest[0].at <= tick) gs.apply(guest, JSON.parse(toGuest.shift()!.msg) as Snapshot);
 
-    // Optionally, one animal loses all its lives early on (only the host can decide that).
+    // Optionally, one animal loses all its hearts early on (only the host can decide that).
     if (ghostIdx >= 0 && tick >= 120 && tick < 2000 && host.heroes[ghostIdx].state === 'alive' && !host.heroes[ghostIdx].wentOut) {
       host.heroes[ghostIdx].inv = 0;
       host.hurtHero(host.heroes[ghostIdx], 99, 0, 0);
     }
-    if (ghostIdx >= 0) host.heroes[1 - ghostIdx].lives = 3; // the other one must last, or the test is about luck
+    if (ghostIdx >= 0) host.heroes[1 - ghostIdx].inv = 1; // the other one must last, or the test is about luck
 
     // Host's phone.
     const hostInput = botInput(host, 1 - guestIdx, { hunt: true });
@@ -58,12 +58,12 @@ describe('online play', () => {
         for (const [seed, index] of [[1, 1], [2, 3], [3, 4], [1, 5]]) {
           const r = playOnline(seed, index, guestIdx, lag);
           const tag = `seed ${seed} level ${index}`;
-          console.log(`${tag} lag ${lag} guest ${guestIdx}: ${r.host.status} at ${r.time.toFixed(0)}s, guest sees ${r.guest.status}, lives ${r.host.heroes.map((h) => h.lives)}, gap ${r.worstGap.toFixed(0)}px, ${r.bytesPerSecond} bytes/s, splashes ${r.hostSplash}`);
+          console.log(`${tag} lag ${lag} guest ${guestIdx}: ${r.host.status} at ${r.time.toFixed(0)}s, guest sees ${r.guest.status}, went out ${r.host.heroes.map((h) => h.wentOut)}, gap ${r.worstGap.toFixed(0)}px, ${r.bytesPerSecond} bytes/s, splashes ${r.hostSplash}`);
           expect(r.host.status, tag).toBe('won');
           expect(r.guest.status, tag).toBe('won');
           expect(r.guest.enemies.length, tag).toBe(r.host.enemies.length);
           expect(Array.from(r.guest.tiles), tag).toEqual(Array.from(r.host.tiles));
-          expect(r.guest.heroes.map((h) => [h.hp, h.lives]), tag).toEqual(r.host.heroes.map((h) => [h.hp, h.lives]));
+          expect(r.guest.heroes.map((h) => [h.state, h.hp]), tag).toEqual(r.host.heroes.map((h) => [h.state, h.hp]));
           expect(r.worstGap, tag).toBeLessThan(160);
         }
       }, 60000);
@@ -78,8 +78,7 @@ describe('online play', () => {
         expect(r.host.heroes[ghostIdx].wentOut, tag).toBe(true);
         expect(r.host.status, tag).toBe('won');
         expect(r.guest.status, tag).toBe('won');
-        expect(r.guest.shrineUsed, tag).toBe(r.host.shrineUsed);
-        expect(r.guest.heroes.map((h) => [h.state, h.hp, h.lives]), tag).toEqual(r.host.heroes.map((h) => [h.state, h.hp, h.lives]));
+        expect(r.guest.heroes.map((h) => [h.state, h.hp]), tag).toEqual(r.host.heroes.map((h) => [h.state, h.hp]));
         expect(Array.from(r.guest.tiles), tag).toEqual(Array.from(r.host.tiles));
       }
     }, 120000);
