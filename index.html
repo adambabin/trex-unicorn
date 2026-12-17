@@ -26,34 +26,35 @@
   .screen[hidden] { display: none; }
   #menu { background: linear-gradient(#8fd16a, #58ad5c); }
   #end, #shop, #records { background: rgba(27, 27, 47, 0.55); }
-  .wallet { display: flex; gap: 10px; justify-content: center; align-items: center; margin: 0 0 clamp(6px, 2vh, 12px); font-weight: 800; font-size: clamp(14px, 3.6vh, 18px); color: #fff; text-shadow: 0 2px 0 #1b1b2f, 0 0 2px #1b1b2f; }
-  .btn.small { font-size: clamp(12px, 3vh, 15px); padding: 5px 12px; box-shadow: 0 3px 0 #1b1b2f; border-width: 3px; }
+  .wallet { display: flex; gap: 10px; justify-content: center; align-items: center; margin: 0 0 clamp(6px, 2vmin, 12px); font-weight: 800; font-size: clamp(14px, 3.6vmin, 18px); color: #fff; text-shadow: 0 2px 0 #1b1b2f, 0 0 2px #1b1b2f; }
+  .btn.small { font-size: clamp(12px, 3vmin, 15px); padding: 5px 12px; box-shadow: 0 3px 0 #1b1b2f; border-width: 3px; }
   .card.wide { max-width: 700px; width: 100%; max-height: 100%; overflow-y: auto; touch-action: pan-y; box-sizing: border-box; }
   .card.wide h2 { margin: 0 0 2px; }
   .card.wide p { margin: 0 0 8px; }
-  .trees { display: flex; gap: 12px; }
-  .tree { flex: 1; text-align: left; }
-  .tree h3 { margin: 0 0 6px; font-size: clamp(15px, 4vh, 19px); text-align: center; }
+  .trees { display: flex; flex-wrap: wrap; gap: 12px; }
+  .tree { min-width: 0; }
+  .tree { flex: 1 1 250px; text-align: left; }
+  .tree h3 { margin: 0 0 6px; font-size: clamp(15px, 4vmin, 19px); text-align: center; }
   .up { display: flex; align-items: center; gap: 8px; border: 3px solid #1b1b2f; border-radius: 14px; padding: 5px 8px; margin-bottom: 6px; background: #fff; }
-  .up .what { flex: 1; font-size: clamp(11px, 2.9vh, 14px); line-height: 1.25; }
+  .up .what { flex: 1; font-size: clamp(11px, 2.9vmin, 14px); line-height: 1.25; }
   .up .pips { letter-spacing: 2px; color: #e76f51; }
   .up button { min-width: 74px; }
   .up button:disabled { opacity: 0.45; box-shadow: none; }
-  .note { font-size: clamp(11px, 2.8vh, 13px); opacity: 0.8; }
-  #records-body { text-align: left; font-size: clamp(13px, 3.4vh, 16px); line-height: 1.5; margin-bottom: 10px; }
+  .note { font-size: clamp(11px, 2.8vmin, 13px); opacity: 0.8; }
+  #records-body { text-align: left; font-size: clamp(13px, 3.4vmin, 16px); line-height: 1.5; margin-bottom: 10px; }
   #records-body td { padding: 1px 14px 1px 0; }
   .panel { text-align: center; max-width: 760px; width: 100%; max-height: 100%; overflow-y: auto; touch-action: pan-y; }
-  h1 { font-size: clamp(26px, 7vh, 46px); margin: 0 0 4px; color: #fff; text-shadow: 0 3px 0 #1b1b2f, 0 0 2px #1b1b2f; letter-spacing: 0.5px; }
-  .sub { margin: 0 0 clamp(8px, 2.5vh, 18px); font-weight: 600; font-size: clamp(13px, 3.2vh, 17px); }
+  h1 { font-size: clamp(26px, 7vmin, 46px); margin: 0 0 4px; color: #fff; text-shadow: 0 3px 0 #1b1b2f, 0 0 2px #1b1b2f; letter-spacing: 0.5px; }
+  .sub { margin: 0 0 clamp(8px, 2.5vmin, 18px); font-weight: 600; font-size: clamp(13px, 3.2vmin, 17px); }
   .picks { display: flex; gap: 14px; justify-content: center; }
-  .pick { flex: 1; max-width: 330px; border: 4px solid #1b1b2f; border-radius: 22px; padding: clamp(5px, 1.6vh, 18px) 14px; cursor: pointer;
+  .pick { flex: 1; min-width: 0; max-width: 330px; border: 4px solid #1b1b2f; border-radius: 22px; padding: clamp(5px, 1.6vmin, 18px) 14px; cursor: pointer;
     font: inherit; color: inherit; background: #fff; box-shadow: 0 6px 0 #1b1b2f; text-align: center; }
   .pick:active { transform: translateY(4px); box-shadow: 0 2px 0 #1b1b2f; }
-  .pick .big { font-size: clamp(30px, 8.5vh, 64px); line-height: 1.1; }
-  .pick b { display: block; font-size: clamp(17px, 4.5vh, 24px); }
-  .pick span { display: block; font-size: clamp(12px, 3vh, 15px); margin-top: 4px; line-height: 1.35; }
+  .pick .big { font-size: clamp(30px, 8.5vmin, 64px); line-height: 1.1; }
+  .pick b { display: block; font-size: clamp(17px, 4.5vmin, 24px); }
+  .pick span { display: block; font-size: clamp(12px, 3vmin, 15px); margin-top: 4px; line-height: 1.35; }
   #pick-trex { background: #d9f5c8; } #pick-unicorn { background: #ffe9f3; }
-  .help { margin-top: clamp(8px, 2.5vh, 18px); font-size: clamp(11px, 2.8vh, 14px); font-weight: 600; line-height: 1.45; }
+  .help { margin-top: clamp(8px, 2.5vmin, 18px); font-size: clamp(11px, 2.8vmin, 14px); font-weight: 600; line-height: 1.45; }
   .card { background: #fff; border: 4px solid #1b1b2f; border-radius: 22px; box-shadow: 0 6px 0 #1b1b2f; padding: 18px 22px; max-width: 420px; margin: 0 auto; }
   .card h2 { margin: 0 0 6px; font-size: 28px; }
   .card p { margin: 0 0 14px; font-weight: 600; }
@@ -61,7 +62,7 @@
   .btn { font: inherit; font-weight: 700; font-size: 16px; padding: 10px 16px; border-radius: 14px; border: 3px solid #1b1b2f; background: #ffc93c; color: #1b1b2f; cursor: pointer; box-shadow: 0 4px 0 #1b1b2f; }
   .btn.alt { background: #fff; }
   .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #1b1b2f; }
-  .friend { margin-top: clamp(8px, 2.5vh, 16px); font-size: clamp(12px, 3vh, 15px); line-height: 1.4; background: rgba(255,255,255,0.55); border: 3px solid #1b1b2f; border-radius: 16px; padding: 8px 12px; }
+  .friend { margin-top: clamp(8px, 2.5vmin, 16px); font-size: clamp(12px, 3vmin, 15px); line-height: 1.4; background: rgba(255,255,255,0.55); border: 3px solid #1b1b2f; border-radius: 16px; padding: 8px 12px; }
   .friend[hidden] { display: none; }
   .friend input[type=checkbox] { width: 20px; height: 20px; vertical-align: -4px; margin-right: 4px; }
   .joinrow { margin-top: 6px; font-weight: 600; }
@@ -71,12 +72,21 @@
   #net-msg { font-weight: 700; }
   #net-msg:not(:empty) { margin-top: 4px; }
   #net-chip { position: fixed; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
-    background: rgba(27,27,47,0.72); color: #fff; font-weight: 700; font-size: 13px; padding: 5px 10px; border-radius: 12px; white-space: nowrap; z-index: 5; }
+    background: rgba(27,27,47,0.72); color: #fff; font-weight: 700; font-size: 13px; padding: 5px 10px; border-radius: 12px; white-space: nowrap; max-width: calc(100vw - 16px); box-sizing: border-box; z-index: 11; }
+  #net-text { overflow: hidden; text-overflow: ellipsis; }
   #net-chip[hidden] { display: none; }
   #net-chip .btn { padding: 3px 10px; font-size: 13px; box-shadow: none; border-width: 2px; }
   #invite[hidden] { display: none; }
-  #rotate { position: fixed; inset: 0; background: #2f6b3a; color: #fff; display: none; align-items: center; justify-content: center; text-align: center; font-size: 22px; font-weight: 700; padding: 30px; z-index: 10; }
-  @media (orientation: portrait) and (pointer: coarse) { #rotate { display: flex; } }
+  /* Phones held upright: the menus work, but the game itself waits behind a "turn sideways" card. */
+  #rotate { position: fixed; inset: 0; background: #2f6b3a; color: #fff; display: none; flex-direction: column; gap: 14px; align-items: center; justify-content: center; text-align: center; font-size: 22px; font-weight: 700; padding: 30px; z-index: 10; }
+  #rotate .big { font-size: 64px; display: inline-block; animation: tip 2.2s ease-in-out infinite; }
+  @keyframes tip { 0%, 30% { transform: rotate(0); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
+  #turn-hint { display: none; margin: 0 auto clamp(8px, 2.5vmin, 14px); max-width: 420px; background: #ffc93c; border: 3px solid #1b1b2f; border-radius: 14px; padding: 6px 12px; font-weight: 800; font-size: 15px; }
+  @media (orientation: portrait) and (pointer: coarse) {
+    body.playing #rotate { display: flex; }
+    #turn-hint { display: block; }
+    .pick { padding: 8px 6px; }
+  }
 </style>
 </head>
 <body>
@@ -84,6 +94,7 @@
 
 <div id="menu" class="screen">
   <div class="panel scroll">
+    <p id="turn-hint">📱 Turn your phone sideways to play</p>
     <h1>T-Rex and Unicorn</h1>
     <p class="sub">A mission is five jungle levels, different every time. Pick your animal. A friend or the computer plays the other one.</p>
     <div class="wallet"><span id="wallet"></span>
@@ -143,7 +154,7 @@
 
 <div id="net-chip" hidden><span id="net-text"></span><button id="invite" class="btn">Invite</button></div>
 
-<div id="rotate">Turn your phone sideways to play 🔄</div>
+<div id="rotate"><span class="big">📱</span>Turn your phone sideways to play</div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -31,6 +31,8 @@ function show() {
   $('menu').hidden = true;
   $('end').hidden = true;
   $('net-msg').textContent = '';
+  // Marks that the game itself is on screen: a phone held upright then sees the "turn sideways" card.
+  document.body.classList.add('playing');
   if (!game) {
     game = new Phaser.Game({
       type: Phaser.AUTO,
@@ -60,6 +62,7 @@ session.onEnd = (won) => {
   const w = session.world, m = session.mission;
   const guest = online.role === 'guest';
   (won ? sfx.win : sfx.lose)();
+  document.body.classList.remove('playing');
   $('swap').hidden = true;
   // A guest's button only asks; the host's phone is the one that moves the game on.
   const ask = () => { guestAskNext(); $('end-text').textContent = 'Asking the host…'; };
@@ -103,6 +106,7 @@ function refreshMenu() {
 
 function toMenu(message = '') {
   leave();
+  document.body.classList.remove('playing');
   $('end').hidden = true;
   $('net-msg').textContent = message;
   refreshMenu();
