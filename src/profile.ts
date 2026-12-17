@@ -24,6 +24,8 @@ export interface Profile {
   bestByTier: number[];
   /** The same for Snow missions. */
   bestSnow: number[];
+  /** And for Volcano missions. */
+  bestVolcano: number[];
   /** The biome picked on the menu for the next new mission. */
   biome: Biome;
   /** The tier picked on the menu for the next new mission. */
@@ -32,7 +34,7 @@ export interface Profile {
 }
 
 const fresh = (): Profile => ({
-  gems: 0, stars: 0, levelsWon: 0, missionsWon: 0, bestMission: 0, bestTimes: [0, 0, 0, 0, 0], bestByTier: TIERS.map(() => 0), bestSnow: TIERS.map(() => 0), biome: 'jungle', tier: 1,
+  gems: 0, stars: 0, levelsWon: 0, missionsWon: 0, bestMission: 0, bestTimes: [0, 0, 0, 0, 0], bestByTier: TIERS.map(() => 0), bestSnow: TIERS.map(() => 0), bestVolcano: TIERS.map(() => 0), biome: 'jungle', tier: 1,
   ups: { trex: noUpgrades(), unicorn: noUpgrades() },
 });
 
@@ -50,6 +52,7 @@ function load(): Profile {
     // Records from before tiers existed were all made on the first tier.
     else p.bestByTier[0] = p.bestMission;
     if (Array.isArray(raw.bestSnow)) p.bestSnow = p.bestSnow.map((_, i) => num(raw.bestSnow![i]));
+    if (Array.isArray(raw.bestVolcano)) p.bestVolcano = p.bestVolcano.map((_, i) => num(raw.bestVolcano![i]));
     p.biome = biomeOpen(cleanBiome(raw.biome), p.stars) ? cleanBiome(raw.biome) : 'jungle';
     p.tier = Math.min(cleanTier(raw.tier), highestTier(p.stars));
     p.ups = { trex: cleanLoadout('trex', raw.ups?.trex), unicorn: cleanLoadout('unicorn', raw.ups?.unicorn) };
@@ -83,7 +86,7 @@ export function earnMission(totalStars: number, tier = 1, biome: Biome = 'jungle
   const t = cleanTier(tier) - 1;
   profile.missionsWon++;
   profile.bestMission = Math.max(profile.bestMission, totalStars);
-  const best = biome === 'snow' ? profile.bestSnow : profile.bestByTier;
+  const best = biome === 'snow' ? profile.bestSnow : biome === 'volcano' ? profile.bestVolcano : profile.bestByTier;
   best[t] = Math.max(best[t], totalStars);
   save();
 }

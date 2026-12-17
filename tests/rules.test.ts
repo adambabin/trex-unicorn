@@ -202,6 +202,35 @@ const LOCKS: Record<LockType, () => void> = {
     expect(w.opened[lock.id]).toBe(true);
     expect(ice.every((s) => w.tiles[s.i] === T.Floor)).toBe(true);
   },
+  block: () => {
+    const { w, lock } = withLock('block');
+    const blocks = squaresOf(w, lock.id).filter((s) => w.tiles[s.i] === T.Block);
+    expect(blocks.length).toBeGreaterThan(0);
+    tryEverything(w, 1, blocks[0].x, blocks[0].y); // the Unicorn's horn and wings get nowhere
+    tryEverything(w, 0, blocks[0].x, blocks[0].y); // and the T-Rex's bite and Stomp do nothing either
+    expect(blocks.every((s) => w.tiles[s.i] === T.Block)).toBe(true);
+    const toward = (h: { x: number; y: number }, s: { x: number; y: number }) => { const d = Math.hypot(s.x - h.x, s.y - h.y) || 1; return { mx: (s.x - h.x) / d, my: (s.y - h.y) / d }; };
+    // The Unicorn leaning on one does nothing, and it cannot fly over.
+    const uni = w.heroes[1];
+    putNear(w, uni, blocks[0].x, blocks[0].y);
+    const room = w.roomOf(uni);
+    play(w, 1.5, () => [noInput(), { ...noInput(), ...toward(uni, blocks[0]) }]);
+    play(w, 1.5, () => [noInput(), { ...noInput(), special: true, ...toward(uni, blocks[0]) }]);
+    play(w, 0.5);
+    expect(w.roomOf(uni)).toBe(room);
+    expect(blocks.every((s) => w.tiles[s.i] === T.Block)).toBe(true);
+    // The T-Rex walks into each one and keeps pushing.
+    const rex = w.heroes[0];
+    for (let i = 0; i < 8 && !w.opened[lock.id]; i++) {
+      const left = blocks.find((s) => w.tiles[s.i] === T.Block)!;
+      putNear(w, rex, left.x, left.y);
+      play(w, 0.2, () => [{ ...noInput(), ...toward(rex, left) }, noInput()]);
+      expect(w.tiles[left.i]).toBe(T.Block); // not at a touch: it takes a proper shove
+      play(w, TUNE.push.time + 0.3, () => [{ ...noInput(), ...toward(rex, left) }, noInput()]);
+    }
+    expect(w.opened[lock.id]).toBe(true);
+    expect(blocks.every((s) => w.tiles[s.i] === T.Floor)).toBe(true);
+  },
   river: () => {
     const { w, lock } = withLock('river');
     const crystal = w.crystals.find((c) => c.lock === lock.id)!;

@@ -74,7 +74,7 @@ session.onEnd = (won) => {
   if (!won) {
     if (!guest) levelLost();
     $('end-title').textContent = 'Both ghosts!';
-    $('end-text').textContent = `The ${cleanBiome(m.biome) === 'snow' ? 'snow drifts into new shapes' : 'jungle rearranges itself'}. Try this level again with a new layout.`;
+    $('end-text').textContent = `The ${cleanBiome(m.biome) === 'snow' ? 'snow drifts into new shapes' : cleanBiome(m.biome) === 'volcano' ? 'volcano rumbles into a new shape' : 'jungle rearranges itself'}. Try this level again with a new layout.`;
     $('again').textContent = 'Try again';
     next = guest ? ask : () => { startLevel(); show(); };
   } else {
@@ -149,7 +149,7 @@ function renderTiers() {
     ...BIOMES.filter((b) => !biomeOpen(b, profile.stars)).map((b) => ({ name: BIOME_INFO[b].name, stars: BIOME_INFO[b].stars })),
     ...(next ? [{ name: next.name, stars: next.stars }] : []),
   ].sort((p, q) => p.stars - q.stars)[0];
-  $('tier-note').textContent = (profile.biome === 'snow' ? 'Snow: walls of ice only the horn can shatter. ' : '')
+  $('tier-note').textContent = (profile.biome === 'snow' ? 'Snow: walls of ice only the horn can shatter. ' : profile.biome === 'volcano' ? 'Volcano: lava, and stone blocks only the T-Rex can shove over. ' : '')
     + (profile.tier === 1 ? 'The ordinary mission.' : `More enemies, a tougher boss, and ${t.gemsPerStar} gems a star instead of ${TIERS[0].gemsPerStar}.`)
     + (coming ? ` ${coming.name} opens at ★ ${coming.stars} (you have ${profile.stars}).` : '');
 }
@@ -262,6 +262,10 @@ function renderRecords() {
   if (!biomeOpen('snow', profile.stars)) line('Snow missions', `🔒 open at ★ ${BIOME_INFO.snow.stars}`);
   else TIERS.forEach((t, i) => {
     if (i + 1 <= highestTier(profile.stars)) line(`Best Snow ${t.name} mission`, profile.bestSnow[i] ? `${profile.bestSnow[i]} of ${LEVELS_PER_MISSION * 3} stars` : 'not yet');
+  });
+  if (!biomeOpen('volcano', profile.stars)) line('Volcano missions', `🔒 open at ★ ${BIOME_INFO.volcano.stars}`);
+  else TIERS.forEach((t, i) => {
+    if (i + 1 <= highestTier(profile.stars)) line(`Best Volcano ${t.name} mission`, profile.bestVolcano[i] ? `${profile.bestVolcano[i]} of ${LEVELS_PER_MISSION * 3} stars` : 'not yet');
   });
   profile.bestTimes.forEach((t, i) => line(`Fastest Level ${i + 1}`, t ? clock(t) : 'not yet'));
   body.append(table);

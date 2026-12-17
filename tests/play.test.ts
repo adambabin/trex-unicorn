@@ -126,3 +126,25 @@ describe('the partner in solo play', () => {
     expect(T.Floor).toBe(0);
   });
 });
+
+describe('the Volcano biome', () => {
+  it('can be finished by two computer partners', () => {
+    for (const seed of [1, 2]) {
+      for (let index = 1; index <= 5; index++) {
+        const w = new World(generateLevel(seed, index, 1, 0, 'volcano'));
+        run(w, 600, bots);
+        expect(w.status, `volcano seed ${seed} level ${index}`).toBe('won');
+      }
+    }
+  }, SLOW);
+
+  it('can be finished as either animal with the follow-along partner', () => {
+    for (const player of [0, 1]) {
+      for (let index = 1; index <= 5; index++) {
+        const w = new World(generateLevel(5, index, 1, 0, 'volcano'));
+        run(w, 420, (w) => [botInput(w, 0, { hunt: player === 0 }), botInput(w, 1, { hunt: player === 1 })]);
+        expect(w.status, `volcano seed 5 level ${index} player ${player}`).toBe('won');
+      }
+    }
+  }, SLOW);
+});
