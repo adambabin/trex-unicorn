@@ -94,9 +94,9 @@ describe('level generator', () => {
         worst = Math.max(worst, l.attempt);
         for (const k of l.locks) stats[k.type] = (stats[k.type] || 0) + 1;
         l.tiles.forEach((t, i) => { if (t === T.Block) expect(l.locks[l.tag[i]]?.type).toBe('block'); });
-        // No Snow things here: no ice walls, no slippery ice, no wind.
+        // No Snow things here: no ice walls, no slippery ice, no wind. (The Volcano's own ground, 3 and 4, is fire vents and falling rocks.)
         expect(l.tiles.includes(T.Ice)).toBe(false);
-        expect(l.ground.some((g) => g !== 0)).toBe(false);
+        expect(l.ground.some((g) => g === 1 || g === 2)).toBe(false);
         const rex = explore(l, { trex: true, unicorn: false }), uni = explore(l, { trex: false, unicorn: true });
         const ei = Math.floor(l.exit.y / 48) * l.w + Math.floor(l.exit.x / 48);
         expect(rex.rex[ei]).toBeFalsy();

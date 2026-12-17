@@ -254,6 +254,7 @@ describe('where the ice and wind are put', () => {
       const things = [...l.start, l.shrine, l.exit, ...l.plates, ...l.crystals, ...l.eggs, ...l.beacons, ...l.relics];
       l.ground.forEach((g, i) => {
         if (g === G.Plain) return;
+        expect([G.Slick, G.Wind]).toContain(g); // never the Volcano's vents or rocks
         if (g === G.Slick) slick++; else wind++;
         expect(l.tiles[i]).toBe(T.Floor);
         expect(l.tag[i]).toBe(-1);

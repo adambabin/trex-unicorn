@@ -69,6 +69,8 @@ Object.assign(sfx, {
   gate: () => { noise(0.3, 0.3, 700); tone(200, 320, 0.25, 'triangle', 0.14); },
   gust: () => { noise(0.35, 0.22, 1400); },
   blob: () => { noise(0.3, 0.4, 500); tone(160, 60, 0.25, 'sawtooth', 0.15); },
+  burn: () => { noise(0.4, 0.35, 900); tone(220, 90, 0.3, 'sawtooth', 0.12); },
+  rock: () => { tone(120, 45, 0.2, 'sine', 0.35); noise(0.2, 0.35, 400); },
   bonk: () => { tone(180, 70, 0.18, 'sine', 0.3); noise(0.12, 0.25, 700); },
   ice: () => { noise(0.25, 0.35, 5200); [1568, 2093, 2637].forEach((f, i) => tone(f, f * 0.8, 0.1, 'triangle', 0.08, i * 0.04)); },
   vine: () => { noise(0.2, 0.3, 2600); tone(260, 120, 0.12, 'square', 0.07); },

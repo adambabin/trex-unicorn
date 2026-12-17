@@ -15,6 +15,7 @@ interface Job { x: number; y: number; act: 'attack' | 'special' | 'stand' | 'pus
 export function botInput(w: World, idx: number, opt: BotOptions = {}): Input {
   const inp = decide(w, idx, opt);
   const me = w.heroes[idx];
+  if (w.level.biome === 'volcano' && me.state === 'alive') dodgeHazard(w, me, inp);
   if (me.kind === 'unicorn' && me.flying && !w.footing(me.x, me.y, me.r)) {
     // Never let go of Fly while there is no ground underneath.
     inp.special = true;
@@ -30,6 +31,51 @@ export function botInput(w: World, idx: number, opt: BotOptions = {}): Input {
     }
   }
   return inp;
+}
+
+/**
+ * Volcano: keep off fire vents that are about to burn and squares a rock is
+ * about to land on. It waits at the edge rather than step onto one, and if it
+ * is standing on one it steps off, the way it was heading if it can.
+ */
+function dodgeHazard(w: World, me: Hero, inp: Input) {
+  if (me.flying && !w.footing(me.x, me.y, me.r)) return; // over lava: getting across comes first
+  const soon = 1.1; // a little longer than the warning lasts
+  const bad = (x: number, y: number) => w.hazardSoon(x, y, me.flying, soon);
+  const here = bad(me.x, me.y);
+  if (!here) {
+    // Standing right at the edge of a bad square: lean away from it, so a nudge does not push it in.
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (bad(me.x + dx * 12, me.y + dy * 12) && w.canStand(me.x - dx * 12, me.y - dy * 12, me.r)) { inp.mx -= dx; inp.my -= dy; }
+    }
+    const n = Math.hypot(inp.mx, inp.my);
+    if (n > 1) { inp.mx /= n; inp.my /= n; }
+  }
+  const m = Math.hypot(inp.mx, inp.my);
+  if (m > 0.2) {
+    // Look a third and two thirds of a square ahead, so cutting a corner counts too.
+    const ahead = (f: number) => bad(me.x + (inp.mx / m) * TILE * f, me.y + (inp.my / m) * TILE * f);
+    if (!ahead(0.3) && !ahead(0.65)) return;
+    if (!here) { inp.mx = 0; inp.my = 0; return; }
+  } else if (!here) return;
+  // On a bad square. Try eight directions and take the one that gets onto a good
+  // square soonest (the way it was heading wins a tie). The very next square along
+  // that line has to be a good one, so it never ducks out through a worse square.
+  const sq = (x: number, y: number) => Math.floor(x / TILE) + Math.floor(y / TILE) * w.cols;
+  let best = Infinity, bx = 0, by = 0;
+  for (let a = 0; a < 8; a++) {
+    const dx = Math.cos((a * Math.PI) / 4), dy = Math.sin((a * Math.PI) / 4);
+    for (let d = 4; d <= TILE * 1.5; d += 4) {
+      const x = me.x + dx * d, y = me.y + dy * d;
+      if (sq(x, y) === sq(me.x, me.y)) continue;
+      if (!bad(x, y) && w.canStand(x, y, me.r)) {
+        const cost = d - (m > 0.2 ? ((dx * inp.mx + dy * inp.my) / m) * 3 : 0);
+        if (cost < best) { best = cost; bx = dx; by = dy; }
+      }
+      break;
+    }
+  }
+  if (best < Infinity) { inp.mx = bx; inp.my = by; }
 }
 
 function decide(w: World, idx: number, opt: BotOptions): Input {

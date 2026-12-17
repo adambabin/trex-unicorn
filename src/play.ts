@@ -146,6 +146,23 @@ export class PlayScene extends Phaser.Scene {
           g.lineBetween(x + 18, y + 34, x + 36, y + 34); g.lineBetween(x + 30, y + 29, x + 36, y + 34); g.lineBetween(x + 30, y + 39, x + 36, y + 34);
           continue;
         }
+        if (under === Ground.Vent) {
+          // A fire vent: scorched black rock with three slits. The glow and the flames are drawn each frame.
+          g.fillStyle(0x2b2022, 1); g.fillRoundedRect(x + 2, y + 2, TILE - 4, TILE - 4, 8);
+          g.fillStyle(0x7a2c14, 1);
+          for (let i = 0; i < 3; i++) g.fillRoundedRect(x + 9, y + 11 + i * 11, TILE - 18, 5, 2);
+          continue;
+        }
+        if (under === Ground.Rocks) {
+          // Where rocks fall: pale, cracked ground littered with broken bits.
+          g.fillStyle(0x6b5a55, 1); g.fillRoundedRect(x + 1, y + 1, TILE - 2, TILE - 2, 5);
+          g.fillStyle(0x4a3c3a, 1);
+          for (let i = 0; i < 4; i++) g.fillCircle(x + 7 + rnd() * 34, y + 7 + rnd() * 34, 2 + rnd() * 3);
+          g.lineStyle(2, 0x4a3c3a, 1);
+          const kx = x + 12 + rnd() * 20, ky = y + 12 + rnd() * 20;
+          g.lineBetween(kx, ky, kx + 9, ky - 5); g.lineBetween(kx, ky, kx - 4, ky + 9);
+          continue;
+        }
         if (snow) {
           // Soft dips in the snow and the odd sparkle.
           for (let i = 0; i < 2; i++) {
@@ -318,6 +335,14 @@ export class PlayScene extends Phaser.Scene {
         this.burst(ev.x, ev.y, 16, 0x8f8a94, 260, 8, 500);
         this.ring(ev.x, ev.y, 8, 50, 0.3, 0xffb347, 4);
         break;
+      case 'burn':
+        this.say(ev.x, ev.y - 50, 'Hot!', '#ffb347');
+        this.burst(ev.x, ev.y, 14, 0xf2701d, 240, 6, 300);
+        break;
+      case 'rock':
+        this.say(ev.x, ev.y - 50, 'Ouch!', '#ffe066');
+        this.burst(ev.x, ev.y, 14, 0x7d6a64, 260, 7, 500);
+        break;
       case 'blob':
         this.burst(ev.x, ev.y, 18, 0xf2701d, 240, 6, 300);
         this.ring(ev.x, ev.y, 10, TUNE.slug.blast, 0.3, 0xffb347, 5);
@@ -416,6 +441,57 @@ export class PlayScene extends Phaser.Scene {
   }
 
   // ---------- Drawing every frame ----------
+
+  /**
+   * Volcano: the moving part of fire vents and falling rocks, for the squares in
+   * view. `floor` is painted under the animals and `sky` over them. What each
+   * square is doing comes from `world.hazardAt`, the same sum the rules use, so
+   * what you see is exactly when it hurts.
+   */
+  private drawHazards(floor: G, sky: G, tx0: number, tx1: number, ty0: number, ty1: number) {
+    const w = session.world, time = this.clock;
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+      const under = w.level.ground[ty * w.cols + tx];
+      if (under !== Ground.Vent && under !== Ground.Rocks) continue;
+      const z = w.hazardAt(tx, ty), x = tx * TILE, y = ty * TILE, cx = x + TILE / 2, cy = y + TILE / 2;
+      if (under === Ground.Vent) {
+        if (z.phase === 'warn') {
+          // The slits glow brighter and brighter, with a quick flicker.
+          floor.fillStyle(0xff8a2a, 0.2 + 0.55 * z.t + 0.1 * Math.sin(time * 30));
+          floor.fillRoundedRect(x + 3, y + 3, TILE - 6, TILE - 6, 8);
+          floor.fillStyle(0xffe08a, 0.9);
+          for (let i = 0; i < 3; i++) floor.fillRoundedRect(x + 9, y + 11 + i * 11, TILE - 18, 5, 2);
+        } else if (z.phase === 'hit') {
+          // Fire: a bright floor and three flickering flames.
+          floor.fillStyle(0xffb347, 0.9); floor.fillRoundedRect(x + 2, y + 2, TILE - 4, TILE - 4, 8);
+          for (let i = 0; i < 3; i++) {
+            const fx = x + 10 + i * 14, tall = 26 + 12 * Math.sin(time * 40 + i * 2 + tx);
+            floor.fillStyle(0xf2541d, 0.95); floor.fillTriangle(fx - 8, cy + 14, fx + 8, cy + 14, fx, cy + 14 - tall);
+            floor.fillStyle(0xffe08a, 0.95); floor.fillTriangle(fx - 4, cy + 14, fx + 4, cy + 14, fx, cy + 14 - tall * 0.55);
+          }
+        }
+        continue;
+      }
+      if (z.phase === 'warn') {
+        // A shadow grows where the rock will land, with a red ring so it is hard to miss...
+        floor.fillStyle(0x000000, 0.2 + 0.35 * z.t); floor.fillEllipse(cx, cy + 4, 14 + 28 * z.t, 8 + 14 * z.t);
+        floor.lineStyle(3, 0xff5a3c, 0.5 + 0.5 * z.t); floor.strokeCircle(cx, cy, TILE * 0.46);
+        // ...and the rock itself drops in from above.
+        const up = (1 - z.t) * (1 - z.t) * 420;
+        sky.fillStyle(0x4a3c3a, 1); sky.fillCircle(cx, cy - up, 15);
+        sky.fillStyle(0x7d6a64, 1); sky.fillCircle(cx - 4, cy - up - 4, 8);
+      } else if (z.phase === 'hit') {
+        floor.fillStyle(0xffffff, 0.55); floor.fillCircle(cx, cy, TILE * 0.5);
+        sky.fillStyle(0x4a3c3a, 1); sky.fillCircle(cx, cy, 15);
+        sky.fillStyle(0x7d6a64, 1); sky.fillCircle(cx - 4, cy - 4, 8);
+      } else if (z.t < 0.12) {
+        // Just landed: the rock breaks into bits that fly apart and fade.
+        const a = z.t / 0.12;
+        floor.fillStyle(0x7d6a64, 1 - a);
+        for (let i = 0; i < 5; i++) floor.fillCircle(cx + Math.cos(i * 1.3 + tx) * (8 + 26 * a), cy + Math.sin(i * 1.3 + tx) * (8 + 26 * a), 5 - 3 * a);
+      }
+    }
+  }
 
   private drawWorld() {
     const w = session.world, time = this.clock;
@@ -609,6 +685,7 @@ export class PlayScene extends Phaser.Scene {
     // Health bars for anything that has been hit.
     const g = this.fx;
     g.clear();
+    if (volcano) this.drawHazards(gf, g, tx0, tx1, ty0, ty1);
     for (const e of w.enemies) {
       if (e.hp >= e.maxHp || !inView(e)) continue;
       const wide = e.kind === 'boss' ? 90 : 36;
