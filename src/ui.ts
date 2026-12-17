@@ -3,6 +3,7 @@
 
 import * as Phaser from 'phaser';
 import { EMOTES } from './play';
+import { tierInfo } from './sim/tiers';
 import { LEVELS_PER_MISSION, objectiveText, session } from './session';
 import { GRID_H, GRID_W } from './sim/level';
 import { Hero, T, TILE, TUNE } from './sim/world';
@@ -255,7 +256,7 @@ export class UIScene extends Phaser.Scene {
   private drawMap(x: number, y: number, u: number) {
     const g = this.g, w = session.world, l = w.level;
     const cw = Math.max(13, u * 0.042), ch = cw * 0.75, gap = 2;
-    this.level.setPosition(x, y).setText(`Level ${l.index}/${LEVELS_PER_MISSION} · 💎 ${w.gems}`);
+    this.level.setPosition(x, y).setText(`${l.tier > 1 ? tierInfo(l.tier).name + ' · ' : ''}Level ${l.index}/${LEVELS_PER_MISSION} · 💎 ${w.gems}`);
     const y0 = y + this.level.height + 3;
     g.fillStyle(0x1b1b2f, 0.35); g.fillRoundedRect(x - 3, y0 - 3, GRID_W * (cw + gap) + 4, GRID_H * (ch + gap) + 4, 4);
     const cell = (r: { cx: number; cy: number }) => ({ x: x + r.cx * (cw + gap), y: y0 + r.cy * (ch + gap) });

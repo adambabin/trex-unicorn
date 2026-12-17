@@ -1,9 +1,10 @@
 // Gems, upgrades and the saved profile, with no screen.
 import { describe, expect, it } from 'vitest';
+import { TIERS, highestTier } from '../src/sim/tiers';
 import { generateLevel } from '../src/sim/level';
 import { UPGRADES, UPGRADE_KEYS, cleanLoadout, nextCost, noUpgrades } from '../src/sim/upgrades';
 import { TUNE, World, noInput } from '../src/sim/world';
-import { GEMS_PER_STAR, buyUpgrade, earnLevel, profile } from '../src/profile';
+import { buyUpgrade, chooseTier, earnMission, earnLevel, profile } from '../src/profile';
 
 const dt = 1 / 60;
 const run = (w: World, seconds: number, inputs: ReturnType<typeof noInput>[]) => { for (let i = 0; i < seconds * 60; i++) w.step(dt, inputs); };
@@ -63,13 +64,30 @@ describe('the profile', () => {
   it('banks gems and stars, and buys upgrades when there are enough gems', () => {
     expect(buyUpgrade('trex', 'hearts')).toBe(false); // nothing in the bank yet
     const paid = earnLevel(1, 3, 40, 95);
-    expect(paid).toBe(40 + 3 * GEMS_PER_STAR);
+    expect(paid).toBe(40 + 3 * TIERS[0].gemsPerStar);
     expect(profile.stars).toBe(3);
     expect(profile.bestTimes[0]).toBe(95);
     const cost = nextCost('trex', 'hearts', 0)!;
     expect(buyUpgrade('trex', 'hearts')).toBe(true);
     expect(profile.ups.trex.hearts).toBe(1);
     expect(profile.gems).toBe(paid - cost);
+  });
+
+  it('opens harder tiers as stars add up, and pays more gems on them', () => {
+    // Follows the test above, which earned 3 stars.
+    expect(highestTier(0)).toBe(1);
+    expect(highestTier(TIERS[1].stars - 1)).toBe(1);
+    expect(highestTier(TIERS[1].stars)).toBe(2);
+    expect(highestTier(999)).toBe(3);
+    expect(chooseTier(2)).toBe(false); // still locked
+    expect(profile.tier).toBe(1);
+    for (let i = 0; i < 4; i++) earnLevel(2, 3, 0, 100);
+    expect(profile.stars).toBe(15);
+    expect(chooseTier(2)).toBe(true);
+    expect(chooseTier(3)).toBe(false);
+    expect(earnLevel(1, 3, 0, 100, 2)).toBe(3 * TIERS[1].gemsPerStar);
+    earnMission(11, 2);
+    expect(profile.bestByTier).toEqual([0, 11, 0]);
   });
 
   it('every upgrade has a price for every step', () => {

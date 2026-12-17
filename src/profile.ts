@@ -2,6 +2,7 @@
 // It is one small object saved on this phone. When accounts arrive (the rest
 // of step 4 in PLAN.md) the same object is what gets backed up online.
 
+import { TIERS, cleanTier, highestTier, tierInfo } from './sim/tiers';
 import { Loadout, UpgradeKey, cleanLoadout, nextCost, noUpgrades } from './sim/upgrades';
 import type { HeroKind } from './sim/world';
 
@@ -17,11 +18,15 @@ export interface Profile {
   bestMission: number;
   /** Fastest finish of Level 1 to 5, in seconds. 0 means not finished yet. */
   bestTimes: number[];
+  /** Most stars in one mission at each tier (Explorer, Brave, Legend). */
+  bestByTier: number[];
+  /** The tier picked on the menu for the next new mission. */
+  tier: number;
   ups: Record<HeroKind, Loadout>;
 }
 
 const fresh = (): Profile => ({
-  gems: 0, stars: 0, levelsWon: 0, missionsWon: 0, bestMission: 0, bestTimes: [0, 0, 0, 0, 0],
+  gems: 0, stars: 0, levelsWon: 0, missionsWon: 0, bestMission: 0, bestTimes: [0, 0, 0, 0, 0], bestByTier: TIERS.map(() => 0), tier: 1,
   ups: { trex: noUpgrades(), unicorn: noUpgrades() },
 });
 
@@ -34,6 +39,10 @@ function load(): Profile {
     p.gems = num(raw.gems); p.stars = num(raw.stars); p.levelsWon = num(raw.levelsWon);
     p.missionsWon = num(raw.missionsWon); p.bestMission = num(raw.bestMission);
     if (Array.isArray(raw.bestTimes)) p.bestTimes = p.bestTimes.map((_, i) => num(raw.bestTimes![i]));
+    if (Array.isArray(raw.bestByTier)) p.bestByTier = p.bestByTier.map((_, i) => num(raw.bestByTier![i]));
+    // Records from before tiers existed were all made on the first tier.
+    else p.bestByTier[0] = p.bestMission;
+    p.tier = Math.min(cleanTier(raw.tier), highestTier(p.stars));
     p.ups = { trex: cleanLoadout('trex', raw.ups?.trex), unicorn: cleanLoadout('unicorn', raw.ups?.unicorn) };
   } catch { /* nothing saved, or storage is not allowed: start fresh */ }
   return p;
@@ -45,12 +54,12 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(profile)); } catch { /* storage is not always allowed */ }
 }
 
-/** Gems for the stars on a finished level, on top of the ones enemies dropped. */
-export const GEMS_PER_STAR = 3;
-
-/** Record a finished level. Returns how many gems it paid in all. */
-export function earnLevel(levelIndex: number, stars: number, gemsFound: number, seconds: number): number {
-  const gems = gemsFound + stars * GEMS_PER_STAR;
+/**
+ * Record a finished level. Returns how many gems it paid in all: the ones
+ * enemies dropped plus some for each star (more on harder tiers).
+ */
+export function earnLevel(levelIndex: number, stars: number, gemsFound: number, seconds: number, tier = 1): number {
+  const gems = gemsFound + stars * tierInfo(tier).gemsPerStar;
   profile.gems += gems;
   profile.stars += stars;
   profile.levelsWon++;
@@ -61,10 +70,20 @@ export function earnLevel(levelIndex: number, stars: number, gemsFound: number, 
 }
 
 /** Record a finished mission of five levels. */
-export function earnMission(totalStars: number) {
+export function earnMission(totalStars: number, tier = 1) {
+  const t = cleanTier(tier) - 1;
   profile.missionsWon++;
   profile.bestMission = Math.max(profile.bestMission, totalStars);
+  profile.bestByTier[t] = Math.max(profile.bestByTier[t], totalStars);
   save();
+}
+
+/** Pick the tier for the next new mission. Returns false if it is still locked. */
+export function chooseTier(tier: number): boolean {
+  if (tier !== cleanTier(tier) || tier > highestTier(profile.stars)) return false;
+  profile.tier = tier;
+  save();
+  return true;
 }
 
 /** Buy the next step of an upgrade. Returns false if it is full or there are not enough gems. */

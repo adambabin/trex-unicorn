@@ -2,6 +2,7 @@
 // plus where the player is in the current mission (five levels in a row).
 
 import { Level, generateLevel } from './sim/level';
+import { cleanTier, highestTier, tierInfo } from './sim/tiers';
 import { Loadout } from './sim/upgrades';
 import { HeroKind, Input, World, noInput } from './sim/world';
 import { profile } from './profile';
@@ -19,9 +20,11 @@ export interface Mission {
   stars: number[];
   /** How many times the current level has been lost. Each loss gives a fresh layout. */
   retry?: number;
+  /** How hard the mission is: 1 Explorer, 2 Brave, 3 Legend. Missing means 1. */
+  tier?: number;
 }
 
-function build(m: Mission): Level { return generateLevel(m.seed, m.index, 1, m.retry ?? 0); }
+function build(m: Mission): Level { return generateLevel(m.seed, m.index, cleanTier(m.tier), m.retry ?? 0); }
 
 const firstMission: Mission = { seed: 1, index: 1, kind: 'trex', stars: [] };
 
@@ -64,12 +67,15 @@ export function startLevel(ups?: Loadout[]) {
   session.ups = ups;
   session.world = new World(build(m), ups);
   session.input = noInput();
-  say(`Level ${m.index} of ${LEVELS_PER_MISSION}\n${objectiveText(session.world)}`, 3.5);
+  const tierName = cleanTier(m.tier) > 1 ? `${tierInfo(cleanTier(m.tier)).name} · ` : '';
+  say(`${tierName}Level ${m.index} of ${LEVELS_PER_MISSION}\n${objectiveText(session.world)}`, 3.5);
   session.onLevelStart();
 }
 
-export function newMission(kind: HeroKind, seed = Math.floor(Math.random() * 1e9) + 1, index = 1) {
-  session.mission = { seed, index, kind, stars: [] };
+/** A new mission at the tier chosen on the menu (never one the player has not opened yet). */
+export function newMission(kind: HeroKind, seed = Math.floor(Math.random() * 1e9) + 1, index = 1, tier = Math.min(profile.tier, highestTier(profile.stars))) {
+  tier = cleanTier(tier);
+  session.mission = { seed, index, kind, stars: [], tier };
   saveMission();
   startLevel();
 }

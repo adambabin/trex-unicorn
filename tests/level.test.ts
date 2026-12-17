@@ -41,6 +41,23 @@ describe('level generator', () => {
     console.log('most retries', worst, stats);
   });
 
+  it('passes the checker on the harder tiers, with more enemies', () => {
+    for (const tier of [2, 3]) {
+      let more = 0, base = 0;
+      for (let seed = 1; seed <= 25; seed++) {
+        for (let index = 1; index <= 5; index++) {
+          const l = generateLevel(seed, index, tier);
+          const c = checkLevel(l);
+          expect(c.ok, `tier ${tier} seed ${seed} level ${index}: ${c.reason}`).toBe(true);
+          more += l.budget; base += generateLevel(seed, index).budget;
+          // Wasps turn up from the first level on a harder tier.
+          if (index === 1) expect(l.spawns.some((s) => s.kind === 'wasp'), `tier ${tier} seed ${seed}`).toBe(true);
+        }
+      }
+      expect(more).toBeGreaterThan(base * (tier === 2 ? 1.15 : 1.3));
+    }
+  });
+
   it('makes later levels bigger and harder', () => {
     const one = generateLevel(7, 1), four = generateLevel(7, 4), five = generateLevel(7, 5);
     expect(four.rooms.length).toBeGreaterThan(one.rooms.length);

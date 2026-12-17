@@ -7,6 +7,8 @@
 // The same seed always gives the same level. That is how two phones will
 // agree on a level in online play: only the seed is sent.
 
+import { tierInfo } from './tiers';
+
 export const TILE = 48;
 export const ROOM_W = 15, ROOM_H = 11; // inside of a room, in squares
 export const CELL_W = ROOM_W + 1, CELL_H = ROOM_H + 1; // a room plus one wall
@@ -450,7 +452,9 @@ function build(rng: Rng, seed: number, index: number, tier: number, attempt: num
   }
   for (const r of rooms) r.arena = r.role === 'fight' || r.role === 'finale';
 
-  const budget = Math.round(cfg.budget * (1 + 0.25 * (tier - 1)));
+  // Harder tiers get more enemies, and wasps from the very first level.
+  const budget = Math.round(cfg.budget * tierInfo(tier).enemies);
+  const enemyKinds: readonly EnemyKind[] = tier > 1 && !cfg.kinds.includes('wasp' as never) ? [...cfg.kinds, 'wasp'] : cfg.kinds;
   const spawns: Spawn[] = [];
   const weight = (r: Room) => (r.role === 'finale' ? 3 : r.role === 'fight' ? 2.5 : r.role === 'entrance' ? 0 : 1);
   const totalWeight = rooms.reduce((s, r) => s + weight(r), 0);
@@ -458,10 +462,10 @@ function build(rng: Rng, seed: number, index: number, tier: number, attempt: num
     let points = Math.round((budget * weight(r)) / totalWeight);
     const spots = enemySpots[r.id];
     // A fight room should need both animals: a beetle for the T-Rex to crack and, once wasps exist, a wasp for the horn.
-    const must: EnemyKind[] = r.arena ? (cfg.kinds.includes('wasp' as never) ? ['beetle', 'wasp'] : ['beetle']) : [];
+    const must: EnemyKind[] = r.arena ? (enemyKinds.includes('wasp') ? ['beetle', 'wasp'] : ['beetle']) : [];
     while (spots.length && points >= 2) {
       // The unicorn goes into a moat room on its own, so nothing in there needs a Stomp first.
-      const kinds = (cfg.kinds as readonly EnemyKind[]).filter((k) => ENEMY_COST[k] <= points && !(moated.has(r.id) && k === 'beetle'));
+      const kinds = enemyKinds.filter((k) => ENEMY_COST[k] <= points && !(moated.has(r.id) && k === 'beetle'));
       if (!kinds.length && !must.length) break;
       const kind: EnemyKind = must.shift() ?? rng.pick(kinds);
       points -= ENEMY_COST[kind];
