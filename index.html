@@ -25,7 +25,7 @@
     box-sizing: border-box; }
   .screen[hidden] { display: none; }
   #menu { background: linear-gradient(#8fd16a, #58ad5c); }
-  #end, #shop, #records { background: rgba(27, 27, 47, 0.55); }
+  #end, #shop, #records, #help { background: rgba(27, 27, 47, 0.55); }
   .wallet { display: flex; gap: 10px; justify-content: center; align-items: center; margin: 0 0 clamp(6px, 2vmin, 12px); font-weight: 800; font-size: clamp(14px, 3.6vmin, 18px); color: #fff; text-shadow: 0 2px 0 #1b1b2f, 0 0 2px #1b1b2f; }
   .choices { display: flex; gap: 8px 22px; justify-content: center; flex-wrap: wrap; }
   .tiers { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
@@ -56,9 +56,12 @@
   .pick:active { transform: translateY(4px); box-shadow: 0 2px 0 #1b1b2f; }
   .pick .big { font-size: clamp(30px, 8.5vmin, 64px); line-height: 1.1; }
   .pick b { display: block; font-size: clamp(17px, 4.5vmin, 24px); }
+  .pick .short { display: none; }
   .pick span { display: block; font-size: clamp(12px, 3vmin, 15px); margin-top: 4px; line-height: 1.35; }
   #pick-trex { background: #d9f5c8; } #pick-unicorn { background: #ffe9f3; }
-  .help { margin-top: clamp(8px, 2.5vmin, 18px); font-size: clamp(11px, 2.8vmin, 14px); font-weight: 600; line-height: 1.45; }
+  #help-body { text-align: left; font-size: clamp(13px, 3.4vmin, 16px); line-height: 1.45; }
+  #help-body p { font-weight: 400; }
+  #resume { margin-bottom: clamp(6px, 2vmin, 12px); }
   .card { background: #fff; border: 4px solid #1b1b2f; border-radius: 22px; box-shadow: 0 6px 0 #1b1b2f; padding: 18px 22px; max-width: 420px; margin: 0 auto; }
   .card h2 { margin: 0 0 6px; font-size: 28px; }
   .card p { margin: 0 0 14px; font-weight: 600; }
@@ -66,15 +69,18 @@
   .btn { font: inherit; font-weight: 700; font-size: 16px; padding: 10px 16px; border-radius: 14px; border: 3px solid #1b1b2f; background: #ffc93c; color: #1b1b2f; cursor: pointer; box-shadow: 0 4px 0 #1b1b2f; }
   .btn.alt { background: #fff; }
   .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #1b1b2f; }
-  .friend { margin-top: clamp(8px, 2.5vmin, 16px); font-size: clamp(12px, 3vmin, 15px); line-height: 1.4; background: rgba(255,255,255,0.55); border: 3px solid #1b1b2f; border-radius: 16px; padding: 8px 12px; }
+  /* The friend box is one line when there is room: the tick box, then the room code. */
+  .friend { margin-top: clamp(8px, 2.5vmin, 16px); font-size: clamp(12px, 3vmin, 15px); line-height: 1.4; background: rgba(255,255,255,0.55); border: 3px solid #1b1b2f; border-radius: 16px; padding: 6px 12px;
+    display: flex; flex-wrap: wrap; gap: 4px 22px; justify-content: center; align-items: center; }
+  .friendtick { cursor: pointer; }
+  #net-msg { flex-basis: 100%; }
   .friend[hidden] { display: none; }
   .friend input[type=checkbox] { width: 20px; height: 20px; vertical-align: -4px; margin-right: 4px; }
-  .joinrow { margin-top: 6px; font-weight: 600; }
+  .joinrow { font-weight: 600; white-space: nowrap; }
   #join-code { font: inherit; font-weight: 700; width: 5.5em; text-align: center; text-transform: uppercase; letter-spacing: 2px; padding: 6px; border: 3px solid #1b1b2f; border-radius: 10px;
     -webkit-user-select: text; user-select: text; touch-action: manipulation; }
   .joinrow .btn { padding: 6px 14px; font-size: 14px; }
   #net-msg { font-weight: 700; }
-  #net-msg:not(:empty) { margin-top: 4px; }
   #net-chip { position: fixed; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
     background: rgba(27,27,47,0.72); color: #fff; font-weight: 700; font-size: 13px; padding: 5px 10px; border-radius: 12px; white-space: nowrap; max-width: calc(100vw - 16px); box-sizing: border-box; z-index: 11; }
   #net-text { overflow: hidden; text-overflow: ellipsis; }
@@ -86,6 +92,28 @@
   #rotate .big { font-size: 64px; display: inline-block; animation: tip 2.2s ease-in-out infinite; }
   @keyframes tip { 0%, 30% { transform: rotate(0); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
   #turn-hint { display: none; margin: 0 auto clamp(8px, 2.5vmin, 14px); max-width: 420px; background: #ffc93c; border: 3px solid #1b1b2f; border-radius: 14px; padding: 6px 12px; font-weight: 800; font-size: 15px; }
+  /* A phone held sideways is short: the animal cards lie on their side (picture left, words right)
+     and the gaps shrink, so the whole menu fits without scrolling. */
+  @media (orientation: landscape) and (max-height: 480px) {
+    .pick { display: flex; align-items: center; gap: 10px; text-align: left; padding: 6px 12px; border-radius: 18px; }
+    .pick .big { font-size: clamp(30px, 11vmin, 52px); }
+    .pick b { font-size: clamp(16px, 4.6vmin, 22px); }
+    .pick span { margin-top: 1px; line-height: 1.3; }
+    .sub { margin-bottom: clamp(4px, 1.6vmin, 10px); }
+    .friend { margin-top: clamp(6px, 2vmin, 12px); }
+    /* With a mission to continue, the player has been here before: the Continue button takes the intro line's place. */
+    #menu.returning .sub { display: none; }
+    #resume { padding: 6px 14px; font-size: 15px; }
+  }
+  /* The smallest phones (about 320 tall when sideways) also lose the line under the title and the long animal descriptions, which How to play repeats. */
+  @media (orientation: landscape) and (max-height: 360px) {
+    .sub { display: none; }
+    .choices { gap: 6px 10px; }
+    .btn.small { padding: 4px 9px; }
+    /* The animal cards keep one short line each; How to play has the full story. */
+    .pick .long { display: none; }
+    .pick .short { display: block; }
+  }
   @media (orientation: portrait) and (pointer: coarse) {
     body.playing #rotate { display: flex; }
     #turn-hint { display: block; }
@@ -100,31 +128,47 @@
   <div class="panel scroll">
     <p id="turn-hint">📱 Turn your phone sideways to play</p>
     <h1>T-Rex and Unicorn</h1>
-    <p class="sub">A mission is five levels, different every time. Pick your animal. A friend or the computer plays the other one.</p>
+    <p class="sub">Five levels, different every time. Pick your animal; a friend or the computer plays the other one.</p>
     <div class="wallet"><span id="wallet"></span>
       <button id="open-shop" class="btn alt small">Upgrades</button>
-      <button id="open-records" class="btn alt small">Records</button></div>
-    <div class="choices"><div id="biomes" class="tiers"></div><div id="tiers" class="tiers"></div></div>
+      <button id="open-records" class="btn alt small">Records</button>
+      <button id="open-help" class="btn alt small">How to play</button></div>
+    <!-- Mission settings: where (biome) and how hard (tier). Used for the next new mission. -->
+    <div id="settings" class="choices"><div id="biomes" class="tiers"></div><div id="tiers" class="tiers"></div></div>
     <p id="tier-note" class="tier-note"></p>
-    <button id="resume" class="btn" hidden style="margin-bottom:12px"></button>
+    <button id="resume" class="btn" hidden></button>
     <div class="picks">
       <button id="pick-trex" class="pick">
-        <div class="big">🦖</div><b>T-Rex</b>
-        <span>Strong and slow. CHOMP bites hard. STOMP cracks beetle shells and smashes boulders. Chews through vines.</span>
+        <div class="big">🦖</div><div class="words"><b>T-Rex</b>
+        <span class="short">Strong and slow. Smashes boulders.</span><span class="long">Strong and slow. CHOMP bites hard. STOMP cracks beetle shells and smashes boulders. Chews through vines.</span></div>
       </button>
       <button id="pick-unicorn" class="pick">
-        <div class="big">🦄</div><b>Unicorn</b>
-        <span>Fast and light. JAB pierces in a line and knocks wasps down. Hold FLY to cross water and reach islands.</span>
+        <div class="big">🦄</div><div class="words"><b>Unicorn</b>
+        <span class="short">Fast and light. Flies over water.</span><span class="long">Fast and light. JAB pierces in a line and knocks wasps down. Hold FLY to cross water and reach islands.</span></div>
       </button>
     </div>
     <div id="friend" class="friend">
-      <label><input type="checkbox" id="with-friend"> <b>Play with a friend online.</b> Tick this, pick your animal, and send them the invite. They get the other animal.</label>
-      <div class="joinrow">Got a room code? <input id="join-code" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
-        <button id="join" class="btn alt">Join</button></div>
+      <label class="friendtick"><input type="checkbox" id="with-friend"> <b>Play with a friend online</b></label>
+      <span class="joinrow">Got a room code? <input id="join-code" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button id="join" class="btn alt">Join</button></span>
       <div id="net-msg"></div>
     </div>
-    <p class="help">Phone: left thumb moves, right thumb uses the buttons. COME calls your partner. Stay close together and a third button lights up: RAM for the T-Rex, SHIELD for the Unicorn. The smiley button shows a little face above your animal.<br>
-      Keyboard: WASD or arrows to move · J or Space attack · K or Shift special · I together move · L call partner</p>
+  </div>
+</div>
+
+<div id="help" class="screen" hidden>
+  <div class="card wide scroll">
+    <h2>How to play</h2>
+    <div id="help-body">
+      <p>A mission is five levels, different every time. Pick your animal on the menu; a friend or the computer plays the other one. Each level says its job at the top of the screen.</p>
+      <p><b>🦖 T-Rex:</b> strong and slow. CHOMP bites hard. STOMP cracks beetle shells and smashes boulders. Chews through vines.<br>
+        <b>🦄 Unicorn:</b> fast and light. JAB pierces in a line and knocks wasps down. Hold FLY to cross water and reach islands.</p>
+      <p><b>Phone:</b> hold it sideways. Left thumb moves, right thumb uses the buttons. COME calls your partner. Stay close together and a third button lights up: RAM for the T-Rex, SHIELD for the Unicorn. The smiley button shows a little face above your animal.</p>
+      <p><b>Keyboard:</b> WASD or arrows to move · J or Space attack · K or Shift special · I together move · L call partner.</p>
+      <p id="help-friend"><b>With a friend:</b> tick <i>Play with a friend online</i>, pick your animal, and send them the invite from the bottom of the screen. They get the other animal, and take over from the computer when they join. Got a code from a friend? Type it on the menu and tap Join.</p>
+      <p><b>Missions:</b> the yellow buttons on the menu say where the next new mission is and how hard. Stars open new places and harder missions.</p>
+    </div>
+    <div class="row"><button id="help-close" class="btn">Done</button></div>
   </div>
 </div>
 

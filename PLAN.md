@@ -10,6 +10,7 @@ A two-player online co-op dungeon crawler for phones. One player is the T-Rex (s
 - Steps 1 to 3: the two animals, generated five-level missions, online co-op by room code, solo play with a computer partner.
 - Step 4 except accounts: ghost and rescue shrine, gems and upgrades, records, the combat pass, the together moves (RAM and SHIELD), boss relics, star tiers (Explorer, Brave, Legend).
 - Step 5 so far: the Snow biome with its own rooms, look, ice-wall lock, enemies (snow crab, ice bat, yeti cub) and boss (the Yeti). A full safety net of tests (`npm run check`).
+- Menu tidy-up: the menu fits on a phone held sideways without scrolling (checked down to 640 by 360, and 844 by 340 for an iPhone inside Safari; a 568 by 320 phone still scrolls a little). The controls moved to a **How to play** screen, the friend box is one line, and the animal cards lie on their side. The biome and tier buttons are the difficulty settings.
 
 **Next up.** Jobs marked *(side by side)* touch separate parts of the code, so two sessions can do them at the same time. Jobs marked *(rules)* all change `src/sim/world.ts` and `src/sim/level.ts`: do one of those at a time, or expect to merge by hand.
 
@@ -18,10 +19,9 @@ A two-player online co-op dungeon crawler for phones. One player is the T-Rex (s
 3. **Volcano biome** *(rules)*: rooms, look, a lock of its own, enemies and boss, the way Snow was done (`SNOW_ROOMS`, `biomes.ts`, `palette`, `tests/snow.test.ts` are the pattern to copy).
 4. **Accounts** *(side by side)*: back up `profile` (one small object, `src/profile.ts`) with Firebase and link Google. Blocked until the owner creates or points to a Firebase project.
 5. **Tutorial level** *(side by side, mostly `src/ui.ts` and `src/main.ts`)*: a short first-time walkthrough of the two animals' jobs.
-6. **Menu tidy-up** *(side by side, `index.html` and `src/main.ts`)*: on a small phone held sideways the menu needs scrolling to reach the friend box; difficulty settings would also live here.
-7. **Balance pass** *(rules, numbers only)*: upgrade prices, star thresholds, enemy wind-ups, tier multipliers, once there is play-test feedback.
-8. **Smaller ideas not built**: scaling enemies to the pair's upgrades, "defend the shrine", more room layouts per biome, the daily mission, the Cloudflare relay (on hold, in the backlog).
-9. **iPhone app** (step 6): after the three biomes.
+6. **Balance pass** *(rules, numbers only)*: upgrade prices, star thresholds, enemy wind-ups, tier multipliers, once there is play-test feedback.
+7. **Smaller ideas not built**: scaling enemies to the pair's upgrades, "defend the shrine", more room layouts per biome, the daily mission, the Cloudflare relay (on hold, in the backlog).
+8. **iPhone app** (step 6): after the three biomes.
 
 Each session works on its own branch and asks the owner before opening a pull request. Main changes often, so fetch and merge `origin/main` before starting and again before merging.
 

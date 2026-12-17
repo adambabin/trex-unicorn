@@ -8,7 +8,7 @@ Play it at https://adambabin.github.io/trex-unicorn/
 
 ## How to play
 
-Hold your phone sideways. (The menus also work with the phone upright, so you can pick an animal or join a friend that way; the game then asks you to turn the phone before you play, and pauses until you do unless a friend is already playing.) Pick an animal. Each level tells you its job at the top of the screen: defeat every enemy, find the lost eggs, light the beacons, or (on Level 5) beat the Beetle King. When the job is done the way out opens; both animals stand on the glowing pad to finish.
+Hold your phone sideways. (The menus also work with the phone upright, so you can pick an animal or join a friend that way; the game then asks you to turn the phone before you play, and pauses until you do unless a friend is already playing.) Pick an animal. **How to play** on the menu repeats the controls and what each animal does. Each level tells you its job at the top of the screen: defeat every enemy, find the lost eggs, light the beacons, or (on Level 5) beat the Beetle King. When the job is done the way out opens; both animals stand on the glowing pad to finish.
 
 | | T-Rex | Unicorn |
 |---|---|---|
@@ -61,7 +61,7 @@ The game is checked automatically so that adding something new does not quietly 
 | **Button mashing** | Part of the rules tests. Plays about 80 games with the controls thrown about at random, and after every step checks a list of things that must always be true: nobody inside a wall, hearts never below zero, an opened door never shuts, no broken numbers. | `npm test` |
 | **Online play, no network** | Part of the rules tests. Two copies of the game pass messages with a delay, like two phones: with lag, with a ghost, and with a friend who joins late, drops out and comes back. They must agree at the end. | `npm test` |
 | **Coverage** | Measures how much of the rules the tests actually run (nearly all of it today) and fails if that drops. | `npm run test:coverage` |
-| **Browser tests** | Opens the built game in a real Chrome sized like a phone: the menus (sideways and upright), the thumb stick and buttons with two fingers, finishing and losing a level, continuing a mission after closing the page, buying upgrades, the computer playing a whole level on screen, two browser windows playing together online, and the one-file Claude Artifact build. | `npm run e2e` |
+| **Browser tests** | Opens the built game in a real Chrome sized like a phone: the menus (sideways and upright, and that the menu fits a small phone held sideways without scrolling), the thumb stick and buttons with two fingers, finishing and losing a level, continuing a mission after closing the page, buying upgrades, the computer playing a whole level on screen, two browser windows playing together online, and the one-file Claude Artifact build. | `npm run e2e` |
 | **Everything** | All of the above. | `npm run check` |
 
 On GitHub these run by themselves:

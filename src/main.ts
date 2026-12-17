@@ -109,6 +109,7 @@ session.onEnd = (won) => {
 function refreshMenu() {
   const m = savedMission();
   $('resume').hidden = !m;
+  $('menu').classList.toggle('returning', !!m);
   $('wallet').textContent = `💎 ${profile.gems}  ·  ★ ${profile.stars}`;
   if (m) $('resume').textContent = `Continue ${BIOME_INFO[cleanBiome(m.biome)].name} ${tierInfo(cleanTier(m.tier)).name} mission: Level ${m.index} of ${LEVELS_PER_MISSION} as the ${m.kind === 'trex' ? 'T-Rex' : 'Unicorn'}`;
   renderTiers();
@@ -226,6 +227,8 @@ $('open-shop').addEventListener('click', () => { renderShop(); $('shop').hidden 
 $('shop-close').addEventListener('click', () => { $('shop').hidden = true; });
 $('open-records').addEventListener('click', () => { renderRecords(); $('records').hidden = false; });
 $('records-close').addEventListener('click', () => { $('records').hidden = true; });
+$('open-help').addEventListener('click', () => { $('help').hidden = false; });
+$('help-close').addEventListener('click', () => { $('help').hidden = true; });
 
 // ---- Playing with a friend ----
 
@@ -256,6 +259,11 @@ $('invite').addEventListener('click', async () => {
   } catch { chipNote = `Tell your friend the code: ${online.code}`; }
   refreshChip();
   setTimeout(() => { chipNote = ''; refreshChip(); }, 2500);
+});
+
+// Ticking the friend box says what happens next (the menu has no room to say it all the time).
+friendBox.addEventListener('change', () => {
+  $('net-msg').textContent = friendBox.checked ? 'Now pick your animal. Send your friend the invite from the bottom of the screen; they get the other animal.' : '';
 });
 
 $('join').addEventListener('click', () => {
@@ -299,7 +307,7 @@ if (q.has('join')) {
   $('join').classList.remove('alt');
 }
 // The test build inside Claude cannot make phone-to-phone connections, so the option is hidden there.
-if (import.meta.env.MODE === 'artifact') $('friend').hidden = true;
+if (import.meta.env.MODE === 'artifact') { $('friend').hidden = true; $('help-friend').hidden = true; }
 
 // Stop the page itself from scrolling, zooming or showing menus while playing.
 document.addEventListener('contextmenu', (e) => e.preventDefault());
