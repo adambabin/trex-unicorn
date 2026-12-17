@@ -78,6 +78,10 @@ export const TUNE = {
   // A yeti cub (Snow only). It pads towards an animal, then curls up and rolls in a
   // straight line: `windup` is the warning, `rollSpeed` and `rollTime` the roll. Rolling
   // into a wall leaves it dizzy for `dazed` seconds. Step out of its lane and let it.
+  // A magma slug (Volcano only). It creeps closer, then spits a blob of lava at the spot
+  // where an animal is standing. The spot is marked while the blob is in the air
+  // (`windup` seconds), so step off it. A hit while it is taking aim stops the spit.
+  slug: { hp: 8, speed: 34, radius: 20, range: 270, windup: 1.05, blast: 56, recover: 1.5 },
   cub: { hp: 7, speed: 62, radius: 19, trigger: 250, windup: 0.8, rollSpeed: 390, rollTime: 0.85, dazed: 1.8, recover: 0.9 },
   // Relics on the boss level (any animal can pick one up; it powers the animal it belongs to).
   // T-Rex relic: Quake Stomp (wider, and a cracked boss shell stays cracked `shellTime` seconds)
@@ -136,7 +140,7 @@ export interface Enemy {
   state: 'idle' | 'chase' | 'windup' | 'strike' | 'recover';
   move: 'bite' | 'slam' | 'charge'; // which attack is being wound up
   t: number; // timer for the current state
-  dx: number; dy: number; // strike direction
+  dx: number; dy: number; // strike direction (for a magma slug: the spot its blob will land on)
   hitDone: boolean;
   fx: number; // -1 or 1, which way it looks
   hurt: number;
@@ -144,10 +148,11 @@ export interface Enemy {
   summon: number;
   bounty: number; // gems it is worth when beaten
   staggerRest: number; // seconds until a hit can interrupt its wind-up again
+  hornTurn: boolean; // Volcano boss: is its armour, this time round, the kind the horn cracks?
 }
 
 export type GameEvent =
-  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd' | 'ice' | 'bonk' | 'gust' | 'block'; x: number; y: number }
+  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd' | 'ice' | 'bonk' | 'gust' | 'block' | 'blob'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
   | { type: 'heroHurt' | 'heroBack' | 'heroGhost' | 'spook' | 'relic'; x: number; y: number; hero: number };
 
@@ -227,7 +232,7 @@ export class World {
     const e: Enemy = {
       id: this.nextId++, kind, room, x, y, r: k.radius, hp, maxHp: hp,
       armoured: kind === 'beetle' || kind === 'boss', cracked: false, shell: 0, grounded: 0, spook: 0, stun: 0, awake: false,
-      state: 'idle', move: 'bite', t: 0, dx: 0, dy: 0, hitDone: false, fx: -1, hurt: 0, vx: 0, vy: 0, summon: TUNE.boss.summonEvery * 0.5, bounty: kind === 'boss' ? 10 : 1, staggerRest: 0,
+      state: 'idle', move: 'bite', t: 0, dx: 0, dy: 0, hitDone: false, fx: -1, hurt: 0, vx: 0, vy: 0, summon: TUNE.boss.summonEvery * 0.5, bounty: kind === 'boss' ? 10 : 1, staggerRest: 0, hornTurn: false,
     };
     this.enemies.push(e);
     return e;
@@ -996,7 +1001,12 @@ export class World {
    * other way round from the Beetle King: a Stomp does nothing to it, and the
    * Unicorn's horn is what cracks it open.
    */
-  hornCracks(e: Enemy): boolean { return e.kind === 'boss' && this.level.biome === 'snow'; }
+  hornCracks(e: Enemy): boolean {
+    if (e.kind !== 'boss') return false;
+    // The Volcano boss, the Lava Serpent, swaps each time its scales grow back: stone scales
+    // (a Stomp cracks them) first, then glowing ones (the horn cracks them), and so on.
+    return this.level.biome === 'snow' || (this.level.biome === 'volcano' && e.hornTurn);
+  }
 
   /** The horn lands on something still armoured: it bounces off, unless this is armour the horn cracks. */
   private hornOnShell(e: Enemy, h: Hero) {
@@ -1062,6 +1072,8 @@ export class World {
     }
     if (e.kind === 'boss' && e.cracked && (e.shell -= dt) <= 0) {
       e.cracked = false;
+      // The Lava Serpent's scales grow back as the other kind, so the animals take turns cracking them.
+      if (this.level.biome === 'volcano') e.hornTurn = !e.hornTurn;
       this.events.push({ type: 'shellBack', x: e.x, y: e.y });
     }
     if (e.grounded > 0) { e.grounded -= dt; this.leash(e); return; }
@@ -1077,6 +1089,7 @@ export class World {
         else if (e.kind === 'plant') this.plant(e, dt);
         else if (e.kind === 'wasp') this.wasp(e, target, dx, dy, d, dt);
         else if (e.kind === 'cub') this.cub(e, target, dx, dy, d, dt);
+        else if (e.kind === 'slug') this.slug(e, target, d, dt);
         else this.boss(e, target, dx, dy, d, dt);
       }
     } else if (e.state === 'windup' || e.state === 'strike') {
@@ -1169,6 +1182,32 @@ export class World {
       e.state = 'windup'; e.move = 'bite'; e.t = k.windup; e.dx = n.x; e.dy = n.y;
       this.events.push({ type: 'windup', x: e.x, y: e.y, kind: 'wasp' });
     }
+  }
+
+  /** A magma slug: creeps into range, marks the spot an animal is standing on, and spits a blob of lava onto it. */
+  private slug(e: Enemy, target: Hero, d: number, dt: number) {
+    const k = TUNE.slug;
+    e.t -= dt;
+    if (e.state === 'windup') {
+      if (e.t <= 0) {
+        // The blob lands. Anyone still on the spot (and not in the air) is burnt.
+        for (const h of this.heroes) {
+          if (h.state === 'alive' && !h.flying && Math.hypot(h.x - e.dx, h.y - e.dy) < k.blast) this.hurtHero(h, 1, e.dx, e.dy);
+        }
+        this.events.push({ type: 'blob', x: e.dx, y: e.dy });
+        e.state = 'recover'; e.t = k.recover;
+      }
+      return;
+    }
+    if (e.state === 'recover') { if (e.t <= 0) e.state = 'chase'; return; }
+    e.state = 'chase';
+    if (!target.flying && d < k.range) {
+      e.state = 'windup'; e.move = 'bite'; e.t = k.windup; e.dx = target.x; e.dy = target.y;
+      this.events.push({ type: 'windup', x: e.x, y: e.y, kind: 'slug' });
+      return;
+    }
+    const s = this.steer(e.x, e.y, target.x, target.y, 'ground');
+    if (s) this.move(e, s.x * k.speed * dt, s.y * k.speed * dt, 'ground');
   }
 
   /** A yeti cub: pads closer, then curls up and rolls in a straight line. Rolling into a wall leaves it dizzy. */

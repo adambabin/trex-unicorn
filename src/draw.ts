@@ -378,6 +378,148 @@ export function drawYeti(g: G, e: Enemy, time: number) {
   if (e.stun > 0) dizzy(g, -128, time);
 }
 
+// ---------- Volcano creatures ----------
+
+/** A rock golem (Volcano): the beetle's rules under a shell of stone. A Stomp cracks it. */
+export function drawGolem(g: G, e: Enemy, time: number) {
+  g.clear();
+  const warn = e.state === 'windup' ? 0.5 + Math.sin(time * 40) * 0.3 : 0;
+  const c = (hex: number) => tint(tint(hex, 0xff3b30, warn), 0xffffff, e.hurt > 0 ? 0.8 : 0);
+  const walk = e.state === 'chase' && e.stun <= 0 ? Math.sin(time * 10 + e.id) : 0;
+  const rear = e.state === 'windup' ? -6 : 0;
+  shadow(g, 52);
+  // Stubby stone feet.
+  g.fillStyle(c(0x3a3034), 1);
+  g.fillRoundedRect(-18 + walk * 3, -6, 14, 10, 3); g.fillRoundedRect(4 - walk * 3, -6, 14, 10, 3);
+  g.save();
+  g.translateCanvas(0, rear);
+  // Body: a lump of dark rock. Whole, it is plated with stone; cracked, the hot inside shows.
+  g.fillStyle(c(e.cracked ? 0xb5532a : 0x5d5560), 1); g.fillRoundedRect(-22, -40, 44, 38, 10);
+  g.fillStyle(c(e.cracked ? 0xff9a3c : 0x857c8a), 1); g.fillRoundedRect(-18, -38, 30, 14, 6);
+  g.lineStyle(3, c(0x2e262b), 1); g.strokeRoundedRect(-22, -40, 44, 38, 10);
+  // Fists.
+  g.fillStyle(c(0x4a4148), 1); g.fillCircle(-26, -16, 8); g.fillCircle(27, -16 - (rear ? 6 : 0), 8);
+  if (e.cracked) {
+    g.lineStyle(2.5, 0x2b2d42, 1);
+    g.beginPath(); g.moveTo(-14, -36); g.lineTo(-6, -26); g.lineTo(-12, -16); g.lineTo(-4, -8); g.strokePath();
+    g.beginPath(); g.moveTo(12, -36); g.lineTo(7, -24); g.lineTo(14, -14); g.strokePath();
+  } else {
+    g.fillStyle(0xffffff, 0.4); g.fillEllipse(-10, -33, 10, 4); // shine: the stone is hard
+  }
+  // Glowing eyes.
+  g.fillStyle(0xffd23f, 1); g.fillCircle(4, -22, 3.5); g.fillCircle(14, -22, 3.5);
+  g.fillStyle(0x2b2d42, 1); g.fillCircle(5, -22, 1.5); g.fillCircle(15, -22, 1.5);
+  g.restore();
+  if (e.stun > 0) dizzy(g, -52, time);
+}
+
+/** A fire wisp (Volcano): the wasp's rules as a darting flame. The horn knocks it down. */
+export function drawWisp(g: G, e: Enemy, time: number) {
+  g.clear();
+  const down = e.grounded > 0;
+  const warn = e.state === 'windup' ? 0.5 + Math.sin(time * 40) * 0.3 : 0;
+  const c = (hex: number) => tint(tint(hex, 0xff3b30, warn), 0xffffff, e.hurt > 0 ? 0.8 : 0);
+  const height = down ? 0 : 30 + Math.sin(time * 6 + e.id) * 4;
+  shadow(g, down ? 30 : 22, down ? 0.22 : 0.14);
+  g.save();
+  g.translateCanvas(0, -height - 10);
+  const flick = down ? 0 : Math.sin(time * 18 + e.id) * 3;
+  if (down) {
+    // Knocked down, it is only a smoking ember.
+    g.fillStyle(c(0x6b3a2a), 1); g.fillEllipse(0, 4, 26, 16);
+    g.fillStyle(c(0xff8a2a), 1); g.fillEllipse(0, 4, 14, 8);
+    g.fillStyle(0x8a8088, 0.6); g.fillCircle(-4, -10 - (time * 20 % 10), 4); g.fillCircle(5, -16 - (time * 20 % 10), 3);
+  } else {
+    // A teardrop of flame with a bright heart.
+    g.fillStyle(c(0xf2541d), 1);
+    g.fillPoints([{ x: -13, y: 4 }, { x: -9, y: -10 }, { x: -3 + flick, y: -26 }, { x: 4, y: -12 }, { x: 9 + flick * 0.5, y: -20 }, { x: 13, y: 4 }, { x: 0, y: 13 }] as Phaser.Math.Vector2[], true);
+    g.fillStyle(c(0xffb347), 1); g.fillEllipse(0, 2, 18, 18);
+    g.fillStyle(c(0xfff3a0), 1); g.fillEllipse(0, 4, 10, 10);
+  }
+  eye(g, -4, 1, 2.6); eye(g, 4, 1, 2.6);
+  g.restore();
+  if (down) dizzy(g, -30, time);
+}
+
+/** A magma slug (Volcano): creeps along, then rears up and spits a blob of lava at a marked spot. */
+export function drawSlug(g: G, e: Enemy, time: number) {
+  g.clear();
+  const wind = e.state === 'windup';
+  const warn = wind ? 0.5 + Math.sin(time * 40) * 0.3 : 0;
+  const c = (hex: number) => tint(tint(hex, 0xff3b30, warn), 0xffffff, e.hurt > 0 ? 0.8 : 0);
+  const creep = e.state === 'chase' && e.stun <= 0 ? Math.sin(time * 6 + e.id) * 3 : 0;
+  const rear = wind ? 8 : 0; // lifts its head to spit
+  shadow(g, 50);
+  // A long body in three humps, dark crust on top with glowing seams.
+  g.fillStyle(c(0xf2701d), 1);
+  g.fillEllipse(-14 - creep, -8, 26, 16); g.fillEllipse(0, -11, 28, 20); g.fillEllipse(15 + creep, -12 - rear, 24, 22);
+  g.fillStyle(c(0x4a2f33), 1);
+  g.fillEllipse(-14 - creep, -11, 22, 10); g.fillEllipse(0, -15, 24, 12); g.fillEllipse(14 + creep, -17 - rear, 18, 12);
+  g.lineStyle(2, c(0xffc24a), 1);
+  g.lineBetween(-8, -18, -6, -8); g.lineBetween(7, -20, 6, -9);
+  // Eye stalks and a round mouth, which glows as it takes aim.
+  g.lineStyle(3, c(0x4a2f33), 1);
+  g.lineBetween(16 + creep, -22 - rear, 13 + creep, -34 - rear); g.lineBetween(22 + creep, -20 - rear, 25 + creep, -32 - rear);
+  eye(g, 13 + creep, -35 - rear, 3); eye(g, 25 + creep, -33 - rear, 3);
+  g.fillStyle(wind ? 0xfff3a0 : 0x2b2d42, 1); g.fillCircle(24 + creep, -11 - rear, wind ? 5 : 3);
+  if (e.stun > 0) dizzy(g, -48, time);
+}
+
+/**
+ * The Lava Serpent, the Volcano boss. Its scales come in two kinds, and it swaps
+ * each time they grow back: grey STONE scales (a Stomp cracks them) and GLOWING
+ * scales (the horn cracks them). So the two animals take turns opening it up.
+ */
+export function drawSerpent(g: G, e: Enemy, time: number) {
+  g.clear();
+  const warn = e.state === 'windup' ? 0.5 + Math.sin(time * 40) * 0.3 : 0;
+  const c = (hex: number) => tint(tint(hex, 0xff3b30, warn), 0xffffff, e.hurt > 0 ? 0.8 : 0);
+  const sway = e.stun > 0 ? 0 : Math.sin(time * 2.4) * 4;
+  const rear = e.state === 'windup' ? -8 : 0;
+  shadow(g, 120, 0.25);
+  // What the scales look like right now.
+  const scale = e.cracked ? 0xc9542a : e.hornTurn ? 0xffb347 : 0x8f8a94;
+  const edge = e.cracked ? 0x7a2a1a : e.hornTurn ? 0xf2541d : 0x4d4a52;
+  // Coils: three fat loops on the ground.
+  const loops: [number, number, number][] = [[-34, -14, 30], [30, -12, 28], [0, -30, 34]];
+  for (const [x, y, r] of loops) {
+    g.fillStyle(c(0xb5361c), 1); g.fillCircle(x, y, r);
+    g.lineStyle(4, c(0x5a1a12), 1); g.strokeCircle(x, y, r);
+    // Scales on each loop (gone while cracked: only a few broken bits are left).
+    g.fillStyle(c(scale), 1);
+    for (let i = 0; i < (e.cracked ? 2 : 5); i++) {
+      const a = -2.6 + i * 0.55;
+      g.fillEllipse(x + Math.cos(a) * r * 0.62, y + Math.sin(a) * r * 0.62, 14, 10);
+    }
+    if (!e.cracked) { g.lineStyle(2, c(edge), 1); g.strokeCircle(x, y, r * 0.62); }
+  }
+  // Neck and head, rising from the middle coil.
+  g.save();
+  g.translateCanvas(sway, rear);
+  g.fillStyle(c(0xb5361c), 1); g.fillRoundedRect(-13, -92, 26, 60, 12);
+  g.lineStyle(4, c(0x5a1a12), 1); g.strokeRoundedRect(-13, -92, 26, 60, 12);
+  if (!e.cracked) { g.fillStyle(c(scale), 1); for (let i = 0; i < 3; i++) g.fillEllipse(0, -46 - i * 14, 18, 9); }
+  g.fillStyle(c(0xd1451f), 1); g.fillEllipse(6, -100, 50, 34);
+  g.lineStyle(4, c(0x5a1a12), 1); g.strokeEllipse(6, -100, 50, 34);
+  // A crest of the same scales, so the kind can be read from the head alone.
+  g.fillStyle(c(scale), 1);
+  g.fillTriangle(-14, -112, -8, -130, -2, -114); g.fillTriangle(-2, -116, 6, -134, 12, -116); g.fillTriangle(12, -114, 20, -128, 24, -110);
+  g.lineStyle(2, c(edge), 1); g.strokeTriangle(-2, -116, 6, -134, 12, -116);
+  // Eyes, nostril, forked tongue.
+  g.fillStyle(0xfff3a0, 1); g.fillEllipse(14, -104, 12, 9);
+  g.fillStyle(0x2b2d42, 1); g.fillEllipse(15, -104, 4, 8);
+  g.fillStyle(0x5a1a12, 1); g.fillCircle(28, -98, 2);
+  g.lineStyle(3, 0xffd23f, 1);
+  g.lineBetween(30, -92, 40, -90); g.lineBetween(40, -90, 46, -94); g.lineBetween(40, -90, 46, -86);
+  g.restore();
+  if (e.hornTurn && !e.cracked) {
+    // Glowing scales shimmer.
+    const p = 0.5 + Math.sin(time * 5) * 0.5;
+    g.fillStyle(0xfff3a0, 0.25 + p * 0.35); g.fillCircle(-34, -22, 5); g.fillCircle(30, -20, 5); g.fillCircle(0, -40, 5);
+  }
+  if (e.stun > 0) dizzy(g, -140, time);
+}
+
 // ---------- The room ----------
 
 export const COLORS = {

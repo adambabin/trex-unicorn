@@ -241,6 +241,36 @@ test('the T-Rex shoves a stone block over by walking into it', async ({ page }) 
   expectNoProblems(problems);
 });
 
+test('the computer can play a Volcano level on screen, with its golems, wisps and slugs', async ({ page }) => {
+  test.setTimeout(240_000);
+  const problems = await openGame(page, '?seed=1&level=2&biome=volcano&auto=1');
+  await pick(page, 'trex');
+  const kinds = await peek(page, (g) => g.session.world.enemies.map((e: { kind: string }) => e.kind));
+  expect(kinds).toContain('slug');
+  expect(kinds).not.toContain('plant');
+  await page.waitForFunction(() => window.__game.session.world.status !== 'play', null, { timeout: 200_000 });
+  expect(await peek(page, (g) => g.session.world.status)).toBe('won');
+  expectNoProblems(problems);
+});
+
+test('the Volcano boss level shows the Lava Serpent, and a STOMP cracks its stone scales', async ({ page }) => {
+  const problems = await openGame(page, '?seed=1&level=5&biome=volcano');
+  await pick(page, 'trex');
+  // Put the T-Rex beside the boss (kept still), so the Serpent is on screen being drawn.
+  await page.evaluate(`(() => {
+    const w = window.__game.session.world;
+    const boss = w.enemies.find((e) => e.kind === 'boss');
+    w.enemies.length = 0; w.enemies.push(boss); boss.stun = 99; boss.awake = true;
+    w.heroes.forEach((h, i) => { h.x = boss.x - 110; h.y = boss.y + (i ? 70 : 0); h.safeX = h.x; h.safeY = h.y; h.warp++; });
+  })()`);
+  await page.waitForTimeout(400);
+  expect(await peek(page, (g) => [g.session.world.enemies[0].cracked, g.session.world.enemies[0].hornTurn])).toEqual([false, false]);
+  await page.keyboard.down('k'); await page.waitForTimeout(150); await page.keyboard.up('k');
+  await page.waitForTimeout(700);
+  expect(await peek(page, (g) => g.session.world.enemies[0].cracked)).toBe(true);
+  expectNoProblems(problems);
+});
+
 test('the Unicorn shatters a wall of ice with JAB', async ({ page }) => {
   // Snow seed 1, level 2 has an ice wall (the address option opens Snow without the stars).
   const problems = await openGame(page, '?seed=1&level=2&biome=snow');

@@ -16,7 +16,7 @@ export const GRID_W = 4, GRID_H = 3; // rooms are laid out on a 4 x 3 grid
 
 export enum T { Floor, Wall, Water, Bridge, Planks, Boulder, Vine, Gate, Crystal, Ice, Block }
 export type MoveMode = 'ground' | 'fly';
-export type EnemyKind = 'beetle' | 'plant' | 'wasp' | 'boss' | 'cub';
+export type EnemyKind = 'beetle' | 'plant' | 'wasp' | 'boss' | 'cub' | 'slug';
 export type LockType = 'boulder' | 'vines' | 'river' | 'plates' | 'ice' | 'block';
 /** Where a mission happens. Each biome has its own room layouts, look and (in Snow and the Volcano) an extra lock. */
 export type Biome = 'jungle' | 'snow' | 'volcano';
@@ -439,7 +439,7 @@ const LEVELS = [
   { rooms: 8, branches: 2, budget: 34, locks: ['T', 'U', 'P', '?'], kinds: ['beetle', 'plant', 'wasp'] },
   { rooms: 7, branches: 1, budget: 22, locks: ['T', 'U', 'P', '?'], kinds: ['beetle', 'plant', 'wasp'] },
 ] as const;
-export const ENEMY_COST: Record<EnemyKind, number> = { plant: 2, wasp: 2, beetle: 3, boss: 0, cub: 2 };
+export const ENEMY_COST: Record<EnemyKind, number> = { plant: 2, wasp: 2, beetle: 3, boss: 0, cub: 2, slug: 2 };
 
 // ---------- Building ----------
 
@@ -665,7 +665,9 @@ function build(rng: Rng, seed: number, index: number, tier: number, attempt: num
   const jungleKinds: readonly EnemyKind[] = tier > 1 && !cfg.kinds.includes('wasp' as never) ? [...cfg.kinds, 'wasp'] : cfg.kinds;
   // Snow has no snapping plants: rolling yeti cubs take their place. (Its crabs and bats are the
   // beetle and the wasp under another look, with the same rules.)
-  const enemyKinds: readonly EnemyKind[] = biome === 'snow' ? jungleKinds.map((k) => (k === 'plant' ? 'cub' : k)) : jungleKinds;
+  // The Volcano has magma slugs in their place, which spit from a distance. (Its rock golems and fire wisps are the beetle and the wasp again.)
+  const swap: EnemyKind | null = biome === 'snow' ? 'cub' : biome === 'volcano' ? 'slug' : null;
+  const enemyKinds: readonly EnemyKind[] = swap ? jungleKinds.map((k) => (k === 'plant' ? swap : k)) : jungleKinds;
   const spawns: Spawn[] = [];
   const weight = (r: Room) => (r.role === 'finale' ? 3 : r.role === 'fight' ? 2.5 : r.role === 'entrance' ? 0 : 1);
   const totalWeight = rooms.reduce((s, r) => s + weight(r), 0);

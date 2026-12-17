@@ -32,6 +32,7 @@ const FIRST_HIT: Record<EnemyKind, { chomp: 'hurts' | 'misses' | 'chips'; jab: '
   wasp: { chomp: 'misses', jab: 'hurts' },
   boss: { chomp: 'chips', jab: 'bounces off' },
   cub: { chomp: 'hurts', jab: 'hurts' },
+  slug: { chomp: 'hurts', jab: 'hurts' },
 };
 
 describe('who can hurt what', () => {
