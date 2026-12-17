@@ -357,6 +357,20 @@ export function drawBeacon(g: G, x: number, y: number, kind: 'stomp' | 'jab', li
   }
 }
 
+/** A heart left behind by a beaten enemy. It bobs, and blinks when it is about to fade. */
+export function drawHeart(g: G, x: number, y: number, left: number, time: number) {
+  if (left < 4 && Math.floor(time * 8) % 2) return;
+  const r = 11, hy = y - 12 + Math.sin(time * 4 + x) * 4;
+  g.fillStyle(0x1b1b2f, 0.25); g.fillEllipse(x, y + 8, 26, 9);
+  g.fillStyle(0x1b1b2f, 1);
+  g.fillCircle(x - r * 0.5, hy - r * 0.25, r * 0.74); g.fillCircle(x + r * 0.5, hy - r * 0.25, r * 0.74);
+  g.fillTriangle(x - r * 1.2, hy + r * 0.1, x + r * 1.2, hy + r * 0.1, x, hy + r * 1.3);
+  g.fillStyle(0xff4d6d, 1);
+  g.fillCircle(x - r * 0.5, hy - r * 0.25, r * 0.56); g.fillCircle(x + r * 0.5, hy - r * 0.25, r * 0.56);
+  g.fillTriangle(x - r * 0.95, hy + r * 0.05, x + r * 0.95, hy + r * 0.05, x, hy + r);
+  g.fillStyle(0xffffff, 0.7); g.fillCircle(x - r * 0.55, hy - r * 0.45, r * 0.18);
+}
+
 /**
  * The rescue shrine: a stone with a heart carved in it. It glows while a ghost
  * is waiting to be brought back, and `fill` (0..1) is how far the rescue has got.

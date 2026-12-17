@@ -269,6 +269,8 @@ function jobFor(w: World, me: Hero, mate: Hero, opt: BotOptions, stepsNear: (x: 
     for (const b of w.beacons) if (!b.lit && b.kind === 'jab') add(b.x, b.y, 'attack', 80);
   }
   for (const e of w.eggs) if (!e.taken) add(e.x, e.y, 'stand', 4);
+  // A heart on the floor is worth a detour when hurt.
+  if (me.hp < me.maxHp) for (const d of w.hearts) add(d.x, d.y, 'stand', 4);
   // Plates come after everything else nearby, so nobody waits on one while there is work to do.
   for (const p of w.plates) {
     if (w.opened[p.lock] || p.heavy !== isRex) continue;
@@ -285,9 +287,9 @@ function fightAsRex(w: World, me: Hero, t: Enemy, d: number, inp: Input, go: (x:
   // Stomp when something armoured is close enough to crack.
   const crackable = w.enemies.some((e) => w.shelled(e) && Math.hypot(e.x - me.x, e.y - me.y) < k.stompRadius + e.r - 30);
   if (crackable && me.spCd <= 0) { inp.special = true; return; }
-  // Step back from a bite or a slam that is being wound up.
-  const danger = t.state === 'windup' && (t.kind === 'plant' || (t.kind === 'boss' && t.move === 'slam'));
-  if (danger && d < (t.kind === 'boss' ? TUNE.boss.slamRadius + 40 : 125)) { away(me, t, inp); return; }
+  // Step back from a bite or a slam that is being wound up, unless a bite of its own can still interrupt it.
+  const danger = t.state === 'windup' && (t.kind === 'plant' || (t.kind === 'boss' && t.move === 'slam') || (t.kind === 'beetle' && t.staggerRest > 0 && d < TUNE.beetle.reach + 12));
+  if (danger && d < (t.kind === 'boss' ? TUNE.boss.slamRadius + 40 : TUNE.plant.biteRadius + 20)) { away(me, t, inp); return; }
   const reach = k.chompReach + t.r - 14;
   if (d > reach) go(t.x, t.y);
   if (d < reach + 12 && !danger) inp.attack = true;
@@ -299,7 +301,7 @@ function fightAsUnicorn(w: World, me: Hero, t: Enemy, d: number, inp: Input, go:
   // Step away from the bite of something it cannot hurt, and from a slam.
   const bully = w.enemies.find((e) => e.state === 'windup' && (w.shelled(e) || e.kind === 'boss') && Math.hypot(e.x - me.x, e.y - me.y) < e.r + (e.kind === 'boss' ? 150 : 85));
   if (bully) { away(me, bully, inp); flyIfNeeded(w, me, inp); return; }
-  const tooClose = t.kind === 'plant' ? 112 : t.kind === 'boss' ? t.r + 40 : 55;
+  const tooClose = t.kind === 'plant' ? TUNE.plant.trigger + 6 : t.kind === 'boss' ? t.r + 40 : 55;
   // Pick a spot to stand: on solid ground, close enough to jab, far enough not to be bitten.
   const ring = (tooClose + reach) / 2;
   let spot: { x: number; y: number } | null = null, bestD = Infinity;
