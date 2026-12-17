@@ -197,6 +197,10 @@ function openPause() {
 }
 function closePause() { session.paused = false; $('paused').hidden = true; }
 
+// Pause answers the finger the moment it touches the button. Waiting for a "click" is not
+// enough: phones send no click for a tap made while another finger is on the screen,
+// and the other thumb is usually still on the stick. (The click stays for keyboards.)
+$('pause').addEventListener('pointerdown', openPause);
 $('pause').addEventListener('click', openPause);
 $('keep-playing').addEventListener('click', closePause);
 $('quit').addEventListener('click', quitToMenu);

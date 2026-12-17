@@ -114,6 +114,10 @@ export class UIScene extends Phaser.Scene {
 
   private down(p: Phaser.Input.Pointer) {
     if (p.wasTouch) session.touch = true;
+    // Phaser also hears touches on the menus and buttons drawn on top of the game (the
+    // Pause button, the pause card). Those are not the stick or a game button.
+    const target = (p.event as Event | undefined)?.target;
+    if (target && target !== this.game.canvas) return;
     // The faces: tap the smiley to open the row, then tap one.
     if (this.emoteOpen) {
       this.emoteOpen = false;

@@ -129,6 +129,43 @@ test('the Pause button stops the level, and Save and quit goes back to the menu 
   expectNoProblems(problems);
 });
 
+test('Pause works while the other thumb is still on the stick or holding the screen', async ({ page }) => {
+  // Phones send no "click" to a button tapped while another finger is down, so Pause
+  // must answer the finger touching it, not wait for a click.
+  const problems = await openGame(page, '?seed=3&level=2');
+  await pick(page, 'trex');
+  await peek(page, (g) => { g.session.world.enemies.length = 0; });
+  const touch = await page.context().newCDPSession(page);
+  const fingers = (type: string, points: { x: number; y: number; id: number }[]) => touch.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: points });
+  const box = (await page.locator('#pause').boundingBox())!;
+  // The left side of the button, so the tap is on the left half of the screen where the stick lives.
+  const p = { x: box.x + box.width * 0.25, y: box.y + box.height / 2, id: 2 };
+
+  await fingers('touchStart', [{ x: 150, y: 250, id: 1 }]);
+  await fingers('touchMove', [{ x: 230, y: 250, id: 1 }]);
+  await page.waitForFunction(() => window.__game.session.input.mx > 0.9);
+  await fingers('touchStart', [{ x: 230, y: 250, id: 1 }, p]);
+  await fingers('touchEnd', [p]);
+  await expect(page.locator('#paused')).toBeVisible();
+  const t0 = await peek(page, (g) => g.session.world.time);
+  await page.waitForTimeout(400);
+  expect(await peek(page, (g) => g.session.world.time)).toBe(t0);
+  await fingers('touchEnd', [{ x: 230, y: 250, id: 1 }]);
+
+  // Keep playing, then a plain one-finger tap on the button's left side pauses again,
+  // and that tap does not grab the thumb stick on its way.
+  await page.click('#keep-playing');
+  await expect(page.locator('#paused')).toBeHidden();
+  const q = { ...p, id: 3 };
+  await fingers('touchStart', [q]);
+  await expect(page.locator('#paused')).toBeVisible();
+  expect(await peek(page, (g) => g.game.scene.getScene('ui').stick.pointer)).toBe(-1);
+  await fingers('touchEnd', [q]);
+  await page.waitForTimeout(200);
+  await expect(page.locator('#paused')).toBeVisible(); // the lifting finger does not tap anything on the card
+  expectNoProblems(problems);
+});
+
 test('tapping an animal by accident and quitting straight away keeps the mission that was in progress', async ({ page }) => {
   const problems = await openGame(page, '?seed=3&level=3');
   await pick(page, 'trex'); // a mission at Level 3, saved on the phone
