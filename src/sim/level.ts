@@ -14,15 +14,15 @@ export const ROOM_W = 15, ROOM_H = 11; // inside of a room, in squares
 export const CELL_W = ROOM_W + 1, CELL_H = ROOM_H + 1; // a room plus one wall
 export const GRID_W = 4, GRID_H = 3; // rooms are laid out on a 4 x 3 grid
 
-export enum T { Floor, Wall, Water, Bridge, Planks, Boulder, Vine, Gate, Crystal, Ice }
+export enum T { Floor, Wall, Water, Bridge, Planks, Boulder, Vine, Gate, Crystal, Ice, Block }
 export type MoveMode = 'ground' | 'fly';
 export type EnemyKind = 'beetle' | 'plant' | 'wasp' | 'boss' | 'cub';
-export type LockType = 'boulder' | 'vines' | 'river' | 'plates' | 'ice';
-/** Where a mission happens. Each biome has its own room layouts, look and (in Snow) an extra lock. */
-export type Biome = 'jungle' | 'snow';
-export const BIOMES: readonly Biome[] = ['jungle', 'snow'];
+export type LockType = 'boulder' | 'vines' | 'river' | 'plates' | 'ice' | 'block';
+/** Where a mission happens. Each biome has its own room layouts, look and (in Snow and the Volcano) an extra lock. */
+export type Biome = 'jungle' | 'snow' | 'volcano';
+export const BIOMES: readonly Biome[] = ['jungle', 'snow', 'volcano'];
 /** Turn anything (a saved value, a word from another phone) into a real biome. */
-export const cleanBiome = (v: unknown): Biome => (v === 'snow' ? 'snow' : 'jungle');
+export const cleanBiome = (v: unknown): Biome => (v === 'snow' || v === 'volcano' ? v : 'jungle');
 /**
  * What is underfoot on a floor square. It never blocks anyone, so it lives in its
  * own list (`Level.ground`) beside the map instead of being a kind of square.
@@ -319,6 +319,89 @@ export const SNOW_ROOMS: string[][] = [
     '...............',
   ],
 ];
+// ---------- Hand-built room layouts for the volcano ----------
+// The same letters: . warm rock   # spires of black rock   ~ lava (it works just like water)
+
+export const VOLCANO_ROOMS: string[][] = [
+  [ // lava lake
+    '...............',
+    '..e.........e..',
+    '....f.....f....',
+    '...~~~...~~~...',
+    '..~~~~~.~~~~~..',
+    '.e.~~~...~~~.e.',
+    '..~~~~~.~~~~~..',
+    '...~~~...~~~...',
+    '....f.....f....',
+    '..e.........e..',
+    '...............',
+  ],
+  [ // two lava rivers
+    '...............',
+    '..e....f....e..',
+    '...............',
+    '.~~~~~...~~~~~.',
+    '...............',
+    '..e...#.#...e..',
+    '...............',
+    '.~~~~~...~~~~~.',
+    '...............',
+    '..e....f....e..',
+    '...............',
+  ],
+  [ // field of spires
+    '...............',
+    '..#...e...#....',
+    '.....f.........',
+    '.e..#....#..e..',
+    '...............',
+    '..#...e.e...#..',
+    '...............',
+    '.e..#....#..e..',
+    '.........f.....',
+    '....#...e...#..',
+    '...............',
+  ],
+  [ // crater
+    '...............',
+    '.e...........e.',
+    '....##...##....',
+    '...#.......#...',
+    '..f....e....f..',
+    '......~~~......',
+    '..f....e....f..',
+    '...#.......#...',
+    '....##...##....',
+    '.e...........e.',
+    '...............',
+  ],
+  [ // lava pools
+    '...............',
+    '.e....f.....e..',
+    '..~~.......~~..',
+    '..~~...e...~~..',
+    '...............',
+    '....e..#..e....',
+    '...............',
+    '..~~...e...~~..',
+    '..~~.......~~..',
+    '.e.....f....e..',
+    '...............',
+  ],
+  [ // open ash plain
+    '...............',
+    '..e.........e..',
+    '.....f...f.....',
+    '.#...........#.',
+    '....e.....e....',
+    '.......#.......',
+    '....e.....e....',
+    '.#...........#.',
+    '.....f...f.....',
+    '..e.........e..',
+    '...............',
+  ],
+];
 export const ENTRANCE_ROOM = [
   '...............',
   '..#.........#..',
@@ -368,7 +451,7 @@ interface Edge { a: number; b: number; dir: 'h' | 'v'; lock: 'T' | 'U' | 'P' | n
  */
 export function generateLevel(seed: number, index: number, tier = 1, variant = 0, biome: Biome = 'jungle'): Level {
   // A different biome is a different set of levels, even for the same seed.
-  const salt = biome === 'snow' ? 32452843 : 0;
+  const salt = biome === 'snow' ? 32452843 : biome === 'volcano' ? 49979687 : 0;
   for (let attempt = 0; attempt < 400; attempt++) {
     const rng = makeRng((seed * 7919 + index * 104729 + attempt * 1299721 + variant * 15485863 + salt) >>> 0);
     const level = build(rng, seed, index, tier, attempt, biome);
@@ -439,7 +522,7 @@ function build(rng: Rng, seed: number, index: number, tier: number, attempt: num
   // 5. Paint each room from a layout.
   const enemySpots: { x: number; y: number }[][] = [], featureSpots: { x: number; y: number }[][] = [];
   for (const r of rooms) {
-    const layout = r.role === 'entrance' ? ENTRANCE_ROOM : r.role === 'finale' && index === 5 ? BOSS_ROOM : rng.pick(biome === 'snow' ? SNOW_ROOMS : JUNGLE_ROOMS);
+    const layout = r.role === 'entrance' ? ENTRANCE_ROOM : r.role === 'finale' && index === 5 ? BOSS_ROOM : rng.pick(biome === 'snow' ? SNOW_ROOMS : biome === 'volcano' ? VOLCANO_ROOMS : JUNGLE_ROOMS);
     const flipX = rng.chance(0.5), flipY = rng.chance(0.5);
     enemySpots.push([]); featureSpots.push([]);
     for (let y = 0; y < ROOM_H; y++) for (let x = 0; x < ROOM_W; x++) {
@@ -463,7 +546,11 @@ function build(rng: Rng, seed: number, index: number, tier: number, attempt: num
       door.push(e.dir === 'h' ? [first.x0 + ROOM_W, first.y0 + 5 + k] : [first.x0 + 7 + k, first.y0 + ROOM_H]);
     }
     let type: LockType | null = null;
-    if (e.lock === 'T') type = rng.chance(0.5) ? 'boulder' : 'vines';
+    if (e.lock === 'T') {
+      // The Volcano has a third lock only the T-Rex can open: stone blocks it shoves over by leaning on them.
+      const roll = rng.next();
+      type = biome === 'volcano' ? (roll < 0.5 ? 'block' : roll < 0.75 ? 'boulder' : 'vines') : roll < 0.5 ? 'boulder' : 'vines';
+    }
     if (e.lock === 'P') type = 'plates';
     // Snow has a second lock only the Unicorn can open: a wall of ice in the doorway that the horn shatters.
     if (e.lock === 'U' && biome === 'snow' && rng.chance(0.5)) type = 'ice';
@@ -476,7 +563,7 @@ function build(rng: Rng, seed: number, index: number, tier: number, attempt: num
     if (type) locks.push({ id: lock, type, a: e.a, b: e.b });
     for (const [dx, dy] of door) {
       const i = at(dx, dy);
-      tiles[i] = type === 'boulder' ? T.Boulder : type === 'vines' ? T.Vine : type === 'plates' ? T.Gate : type === 'ice' ? T.Ice : T.Floor;
+      tiles[i] = type === 'boulder' ? T.Boulder : type === 'vines' ? T.Vine : type === 'plates' ? T.Gate : type === 'ice' ? T.Ice : type === 'block' ? T.Block : T.Floor;
       if (type && type !== 'river') tag[i] = lock;
       A.doors.push(i); B.doors.push(i);
       // Keep two squares clear on each side of every doorway.
@@ -746,7 +833,7 @@ export function explore(l: Level, who: { trex: boolean; unicorn: boolean }) {
     for (const lock of l.locks) {
       if (opened.has(lock.id)) continue;
       let open = false;
-      if (lock.type === 'boulder' || lock.type === 'vines') {
+      if (lock.type === 'boulder' || lock.type === 'vines' || lock.type === 'block') {
         for (let i = 0; i < n && !open; i++) if (l.tag[i] === lock.id && (rex[i - 1] || rex[i + 1] || rex[i - l.w] || rex[i + l.w])) open = true;
       } else if (lock.type === 'ice') {
         // The horn has to be right beside the ice; the T-Rex can do nothing to it.

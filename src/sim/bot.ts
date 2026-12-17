@@ -10,7 +10,7 @@ export interface BotOptions {
 
 const leadMemo = new WeakMap<World, ({ until: number; spot: { x: number; y: number } | null } | null)[]>();
 
-interface Job { x: number; y: number; act: 'attack' | 'special' | 'stand'; near: number; steps: number }
+interface Job { x: number; y: number; act: 'attack' | 'special' | 'stand' | 'push'; near: number; steps: number }
 
 export function botInput(w: World, idx: number, opt: BotOptions = {}): Input {
   const inp = decide(w, idx, opt);
@@ -127,12 +127,15 @@ function decide(w: World, idx: number, opt: BotOptions): Input {
   const job = jobFor(w, me, mate, opt, stepsNear);
   if (job) {
     const d = dist(job, me);
-    if (d > job.near) go(job.x, job.y);
+    // (A Unicorn that is close enough but would fall in if it landed right here keeps going until it has footing.)
+    if (d > job.near || (job.act === 'attack' && me.flying && !w.footing(me.x, me.y, me.r))) go(job.x, job.y);
     else if (job.act === 'special') inp.special = true;
     else if (job.act === 'attack') {
       // Face the thing, then use the attack; the game turns the animal toward it.
       if (!me.flying) inp.attack = true;
     }
+    // A stone block: once beside it, walk straight into it until it goes over.
+    if (job.act === 'push' && d <= job.near) { const n = norm(job.x - me.x, job.y - me.y); inp.mx = n.x; inp.my = n.y; }
     if (job.act === 'stand' && d <= job.near && d > 6) { const n = norm(job.x - me.x, job.y - me.y); inp.mx = n.x * 0.5; inp.my = n.y * 0.5; }
     return inp;
   }
@@ -228,6 +231,7 @@ function ghostTurn(w: World, me: Hero, mate: Hero, opt: BotOptions, inp: Input, 
   if (isRex) {
     for (const b of w.squares(T.Boulder)) add(b.x, b.y, false);
     for (const v of w.squares(T.Vine)) add(v.x, v.y, false);
+    for (const b of w.squares(T.Block)) add(b.x, b.y, false);
     for (const b of w.beacons) if (!b.lit && b.kind === 'stomp') add(b.x, b.y, false);
   } else {
     for (const i of w.squares(T.Ice)) add(i.x, i.y, false);
@@ -270,6 +274,7 @@ function jobFor(w: World, me: Hero, mate: Hero, opt: BotOptions, stepsNear: (x: 
     // Close enough once the Stomp reaches it (it can wedge on a corner if it insists on getting closer).
     for (const b of w.squares(T.Boulder)) add(b.x, b.y, 'special', w.stompRadius(me));
     for (const v of w.squares(T.Vine)) add(v.x, v.y, 'attack', 70);
+    for (const b of w.squares(T.Block)) add(b.x, b.y, 'push', 80);
     for (const b of w.beacons) if (!b.lit && b.kind === 'stomp') add(b.x, b.y, 'special', 90);
   } else {
     for (const i of w.squares(T.Ice)) add(i.x, i.y, 'attack', 70);
@@ -287,8 +292,10 @@ function jobFor(w: World, me: Hero, mate: Hero, opt: BotOptions, stepsNear: (x: 
   // A heart on the floor is worth a detour when hurt.
   if (me.hp < me.maxHp) for (const d of w.hearts) add(d.x, d.y, 'stand', 4);
   // Plates come after everything else nearby, so nobody waits on one while there is work to do.
+  // (And not at all once the way out is open and this animal can walk to it: a gate still shut then leads nowhere that matters.)
+  const canLeave = w.exitOpen && stepsNear(w.level.exit.x, w.level.exit.y) >= 0;
   for (const p of w.plates) {
-    if (w.opened[p.lock] || p.heavy !== isRex) continue;
+    if (canLeave || w.opened[p.lock] || p.heavy !== isRex) continue;
     add(p.x, p.y, 'stand', 10, 40);
   }
   if (w.exitOpen) add(w.level.exit.x, w.level.exit.y, 'stand', 20, 20);

@@ -89,6 +89,8 @@ export const TUNE = {
   // much of the difference it makes up each second). `gustEvery` is how often the
   // wind says "no" to a Unicorn that keeps trying to fly in it.
   ice: { grip: 2.4 }, wind: { gustEvery: 0.9 },
+  // Volcano. The T-Rex shoves a stone block over by walking into it for this long.
+  push: { time: 0.55 },
   plateRadius: 26, eggRadius: 34, exitRadius: 62, beaconRadius: 26,
 };
 
@@ -106,6 +108,7 @@ export interface Hero {
   flying: boolean; flyFor: number; stamina: number; // stamina 0..1
   vx: number; vy: number; // walking speed right now, in pixels a second (it only lags behind the stick on slippery ice)
   gust: number; // seconds until the wind may push this animal down again
+  push: number; // T-Rex: seconds it has been leaning on a stone block so far
   safeX: number; safeY: number; // last spot on solid ground
   moving: boolean;
   wentOut: boolean; // became a ghost at some point this level (costs a star)
@@ -144,7 +147,7 @@ export interface Enemy {
 }
 
 export type GameEvent =
-  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd' | 'ice' | 'bonk' | 'gust'; x: number; y: number }
+  | { type: 'chomp' | 'jab' | 'stomp' | 'dive' | 'splash' | 'bridge' | 'ping' | 'win' | 'lose' | 'gate' | 'vine' | 'egg' | 'beacon' | 'exitOpen' | 'arenaLock' | 'arenaClear' | 'shellBack' | 'slam' | 'emote' | 'shrine' | 'gem' | 'stagger' | 'heartDrop' | 'heart' | 'ram' | 'shield' | 'shieldHit' | 'shieldEnd' | 'ice' | 'bonk' | 'gust' | 'block'; x: number; y: number }
   | { type: 'hit' | 'clink' | 'crack' | 'miss' | 'grounded' | 'boulder' | 'enemyDead' | 'windup'; x: number; y: number; kind?: EnemyKind }
   | { type: 'heroHurt' | 'heroBack' | 'heroGhost' | 'spook' | 'relic'; x: number; y: number; hero: number };
 
@@ -213,7 +216,7 @@ export class World {
       kind, x, y, r: k.radius, fx: 1, fy: 0, hp: hearts, maxHp: hearts, up,
       teamCd: 0, teamHeld: false, dash: 0, dashX: 0, dashY: 0, dashHit: [], shield: 0, shieldT: 0,
       state: 'alive', respawn: 0, inv: 0, hurt: 0, atkCd: 0, atkAnim: 0, pending: -1,
-      spCd: 0, spAnim: 0, spPending: -1, flying: false, flyFor: 0, stamina: 1, vx: 0, vy: 0, gust: 0,
+      spCd: 0, spAnim: 0, spPending: -1, flying: false, flyFor: 0, stamina: 1, vx: 0, vy: 0, gust: 0, push: 0,
       safeX: x, safeY: y, moving: false, wentOut: false, haunt: 0, warp: 0, emote: 0, emoteT: 0,
     };
   }
@@ -656,7 +659,7 @@ export class World {
     const reach = TUNE.ghost.hauntReach;
     const near = (p: { x: number; y: number }) => Math.hypot(p.x - h.x, p.y - h.y) < reach;
     if (h.kind === 'trex') {
-      return [...this.squares(T.Boulder), ...this.squares(T.Vine), ...this.beacons.filter((b) => !b.lit && b.kind === 'stomp')].filter(near);
+      return [...this.squares(T.Boulder), ...this.squares(T.Vine), ...this.squares(T.Block), ...this.beacons.filter((b) => !b.lit && b.kind === 'stomp')].filter(near);
     }
     return [...this.squares(T.Ice), ...this.crystals.filter((c) => !c.active), ...this.beacons.filter((b) => !b.lit && b.kind === 'jab')].filter(near);
   }
@@ -693,8 +696,8 @@ export class World {
     let mapTouched = false;
     for (const t of targets) {
       const i = Math.floor(t.y / TILE) * this.cols + Math.floor(t.x / TILE);
-      if (this.tiles[i] === T.Boulder || this.tiles[i] === T.Vine || this.tiles[i] === T.Ice) {
-        this.events.push({ type: this.tiles[i] === T.Boulder ? 'boulder' : this.tiles[i] === T.Vine ? 'vine' : 'ice', x: t.x, y: t.y });
+      if (this.tiles[i] === T.Boulder || this.tiles[i] === T.Vine || this.tiles[i] === T.Ice || this.tiles[i] === T.Block) {
+        this.events.push({ type: this.tiles[i] === T.Boulder ? 'boulder' : this.tiles[i] === T.Vine ? 'vine' : this.tiles[i] === T.Block ? 'block' : 'ice', x: t.x, y: t.y });
         this.tiles[i] = T.Floor; mapTouched = true;
         this.lockMaybeOpen(this.level.tag[i]);
         continue;
@@ -727,6 +730,17 @@ export class World {
 
     this.walk(h, mx * speed, my * speed, dt);
     h.safeX = h.x; h.safeY = h.y;
+
+    // Volcano: keep walking into a stone block and it goes over. Only the T-Rex is strong enough.
+    const block = speed > 0 && (mx || my) ? this.blockAhead(h, mx, my) : -1;
+    if (block < 0) h.push = 0;
+    else if ((h.push += dt) >= TUNE.push.time) {
+      h.push = 0;
+      this.tiles[block] = T.Floor;
+      this.events.push({ type: 'block', x: ((block % this.cols) + 0.5) * TILE, y: (Math.floor(block / this.cols) + 0.5) * TILE });
+      this.lockMaybeOpen(this.level.tag[block]);
+      this.mapChanged();
+    }
 
     if (h.pending >= 0 && (h.pending -= dt) < 0) {
       h.pending = -1;
@@ -789,11 +803,24 @@ export class World {
     }
   }
 
-  /** A boulder, vine or ice lock counts as open once none of its squares are left. */
+  /** The stone block this animal is pressed up against and walking into (its square's number), or -1. */
+  blockAhead(h: Hero, mx: number, my: number): number {
+    const len = Math.hypot(mx, my) || 1;
+    const tx = Math.floor(h.x / TILE), ty = Math.floor(h.y / TILE);
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      if (this.tileAt(tx + ox, ty + oy) !== T.Block) continue;
+      const bx = (tx + ox + 0.5) * TILE - h.x, by = (ty + oy + 0.5) * TILE - h.y, d = Math.hypot(bx, by);
+      // Touching it (or nearly), and the stick points mostly at it.
+      if (d < h.r + TILE / 2 + 12 && (bx * mx + by * my) / (d * len) > 0.6) return (ty + oy) * this.cols + tx + ox;
+    }
+    return -1;
+  }
+
+  /** A boulder, vine, ice or stone-block lock counts as open once none of its squares are left. */
   private lockMaybeOpen(id: number) {
     if (id < 0 || this.opened[id]) return;
     for (let i = 0; i < this.tiles.length; i++) {
-      if (this.level.tag[i] === id && (this.tiles[i] === T.Boulder || this.tiles[i] === T.Vine || this.tiles[i] === T.Ice)) return;
+      if (this.level.tag[i] === id && (this.tiles[i] === T.Boulder || this.tiles[i] === T.Vine || this.tiles[i] === T.Ice || this.tiles[i] === T.Block)) return;
     }
     this.opened[id] = true;
   }

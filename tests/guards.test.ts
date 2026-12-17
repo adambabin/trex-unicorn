@@ -73,6 +73,7 @@ describe('online play carries everything', () => {
     kind: 'fixed', r: 'fixed', maxHp: 'set from the upgrades in the start message', up: 'sent in the start message',
     hurt: 'a flash, set on the guest when hearts drop', pending: 'the guest works out its own swings', safeX: 'follows x', safeY: 'follows y',
     flyFor: 'only used by the phone that owns the Unicorn', gust: 'only times the wind puff on the phone that owns the Unicorn',
+    push: 'only the host decides when a block goes over, from the stick it is sent',
     vx: 'sliding is worked out by the phone that moves the animal; the other phone only sees where it is', vy: 'the same as vx', warp: 'the host turns it into the epoch number',
     teamHeld: 'button state, each phone has its own', dashX: 'the guest only draws the ram', dashY: 'the guest only draws the ram', dashHit: 'only the host decides hits',
     // Glided toward rather than copied, so they may be a little off:

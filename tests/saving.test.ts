@@ -194,6 +194,23 @@ describe('the saved profile', () => {
     expect(brave).toBeGreaterThan(plain);
   });
 
+  it('opens the Volcano with stars and keeps its records apart from the others', async () => {
+    const { BIOME_INFO } = await import('../src/sim/biomes');
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ stars: BIOME_INFO.volcano.stars - 1, bestVolcano: [3, 'x', -2] }));
+    const a = await openProfile();
+    expect(a.profile.bestVolcano).toEqual([3, 0, 0]); // damaged numbers come out as 0
+    expect(a.chooseBiome('volcano')).toBe(false); // one star short
+    a.earnLevel(1, 1, 0, 60);
+    expect(a.chooseBiome('volcano')).toBe(true);
+    a.earnMission(12, 1, 'volcano'); a.earnMission(9, 2, 'volcano'); a.earnMission(5, 1, 'snow');
+    vi.resetModules();
+    const b = await openProfile();
+    expect(b.profile.biome).toBe('volcano');
+    expect(b.profile.bestVolcano).toEqual([12, 9, 0]);
+    expect(b.profile.bestSnow).toEqual([5, 0, 0]);
+    expect(b.profile.bestByTier).toEqual([0, 0, 0]);
+  });
+
   it('opens Snow with stars, remembers it once picked, and keeps Snow records apart', async () => {
     localStorage.setItem(PROFILE_KEY, JSON.stringify({ stars: 9 }));
     const a = await openProfile();
@@ -237,7 +254,9 @@ describe('the saved profile', () => {
       expect(p.bestByTier.length).toBe(3);
       expect(p.bestSnow.length).toBe(3);
       for (const n of p.bestSnow) expect(Number.isInteger(n) && n >= 0, `${junk} gave ${n}`).toBe(true);
-      expect(['jungle', 'snow']).toContain(p.biome);
+      expect(p.bestVolcano.length).toBe(3);
+      for (const n of p.bestVolcano) expect(Number.isInteger(n) && n >= 0, `${junk} gave ${n}`).toBe(true);
+      expect(['jungle', 'snow', 'volcano']).toContain(p.biome);
       for (const n of p.bestByTier) expect(Number.isInteger(n) && n >= 0, `${junk} gave ${n}`).toBe(true);
       for (const kind of ['trex', 'unicorn'] as const) {
         for (const v of Object.values(p.ups[kind])) expect([0, 1, 2]).toContain(v);

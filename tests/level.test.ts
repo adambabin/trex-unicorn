@@ -1,11 +1,11 @@
 // Checks on the level generator: every level it hands out must be finishable by the
 // pair and by neither animal alone, and the same seed must always give the same level.
 import { describe, expect, it } from 'vitest';
-import { JUNGLE_ROOMS, SNOW_ROOMS, ENTRANCE_ROOM, BOSS_ROOM, ROOM_H, ROOM_W, T, checkLevel, explore, generateLevel } from '../src/sim/level';
+import { JUNGLE_ROOMS, SNOW_ROOMS, VOLCANO_ROOMS, ENTRANCE_ROOM, BOSS_ROOM, ROOM_H, ROOM_W, T, checkLevel, explore, generateLevel } from '../src/sim/level';
 
 describe('room templates', () => {
   it('are all the right size', () => {
-    for (const room of [...JUNGLE_ROOMS, ...SNOW_ROOMS, ENTRANCE_ROOM, BOSS_ROOM]) {
+    for (const room of [...JUNGLE_ROOMS, ...SNOW_ROOMS, ...VOLCANO_ROOMS, ENTRANCE_ROOM, BOSS_ROOM]) {
       expect(room.length).toBe(ROOM_H);
       for (const row of room) expect(row.length).toBe(ROOM_W);
     }
@@ -82,12 +82,41 @@ describe('level generator', () => {
     expect(stats.river).toBeGreaterThan(20);
   });
 
+  it('builds Volcano levels that pass the checker, with stone blocks among the locks', () => {
+    const stats: Record<string, number> = {};
+    let worst = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      for (let index = 1; index <= 5; index++) {
+        const l = generateLevel(seed, index, 1, 0, 'volcano');
+        const c = checkLevel(l);
+        expect(c.ok, `volcano seed ${seed} level ${index}: ${c.reason}`).toBe(true);
+        expect(l.biome).toBe('volcano');
+        worst = Math.max(worst, l.attempt);
+        for (const k of l.locks) stats[k.type] = (stats[k.type] || 0) + 1;
+        l.tiles.forEach((t, i) => { if (t === T.Block) expect(l.locks[l.tag[i]]?.type).toBe('block'); });
+        // No Snow things here: no ice walls, no slippery ice, no wind.
+        expect(l.tiles.includes(T.Ice)).toBe(false);
+        expect(l.ground.some((g) => g !== 0)).toBe(false);
+        const rex = explore(l, { trex: true, unicorn: false }), uni = explore(l, { trex: false, unicorn: true });
+        const ei = Math.floor(l.exit.y / 48) * l.w + Math.floor(l.exit.x / 48);
+        expect(rex.rex[ei]).toBeFalsy();
+        expect(uni.uni[ei]).toBeFalsy();
+      }
+    }
+    console.log('volcano: most retries', worst, stats);
+    expect(stats.block).toBeGreaterThan(20);
+    expect(stats.boulder + stats.vines).toBeGreaterThan(20);
+  });
+
   it('keeps the two biomes apart: no ice in the jungle, and different layouts for the same seed', () => {
     for (let seed = 1; seed <= 20; seed++) {
       const jungle = generateLevel(seed, 3);
       expect(jungle.biome).toBe('jungle');
       expect(jungle.locks.some((k) => k.type === 'ice')).toBe(false);
       expect(jungle.tiles.includes(T.Ice)).toBe(false);
+      expect(jungle.tiles.includes(T.Block)).toBe(false);
+      expect(generateLevel(seed, 3, 1, 0, 'snow').tiles.includes(T.Block)).toBe(false);
+      expect(generateLevel(seed, 3, 1, 0, 'volcano').tiles).not.toEqual(jungle.tiles);
       expect(generateLevel(seed, 3, 1, 0, 'snow').tiles).not.toEqual(jungle.tiles);
     }
   });

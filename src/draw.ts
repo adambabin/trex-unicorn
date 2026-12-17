@@ -389,7 +389,33 @@ const SNOW_COLORS: typeof COLORS = {
   grassA: 0xdfeaf5, grassB: 0xd3e1ef, wall: 0x54708c, canopy: 0x3f7566, canopyLight: 0xffffff,
   water: 0x3f86c4, waterDeep: 0x2f6fae, bank: 0xbfe0f5, log: 0x9c6b3f, logDark: 0x7a5230,
 };
-export const palette = (biome: Biome): typeof COLORS => (biome === 'snow' ? SNOW_COLORS : COLORS);
+/** And for the Volcano: warm dark rock underfoot, black spires, glowing lava where the water would be. */
+const VOLCANO_COLORS: typeof COLORS = {
+  grassA: 0x6b5450, grassB: 0x624c49, wall: 0x2a2024, canopy: 0x3a2c30, canopyLight: 0x5a4347,
+  water: 0xffa23a, waterDeep: 0xf2701d, bank: 0x3a2426, log: 0x8f8a8c, logDark: 0x6f6a6e,
+};
+export const palette = (biome: Biome): typeof COLORS => (biome === 'snow' ? SNOW_COLORS : biome === 'volcano' ? VOLCANO_COLORS : COLORS);
+
+/**
+ * A heavy stone block (Volcano). Only the T-Rex can shove it over, by walking
+ * into it. `lean` is how far along the shove is, from 0 to 1: the block tips.
+ */
+export function drawBlock(g: G, x: number, y: number, seed: number, lean = 0) {
+  const tip = lean * 5;
+  g.fillStyle(0x1a0f10, 0.3); g.fillEllipse(x, y + 20, 52, 12);
+  g.fillStyle(0x4d4a52, 1); g.fillRoundedRect(x - 22 + tip, y - 26 - tip, 44, 46, 5); // side
+  g.fillStyle(0x8f8a94, 1); g.fillRoundedRect(x - 22 + tip, y - 30 - tip, 44, 34, 5); // top face
+  g.fillStyle(0xaaa5ae, 1); g.fillRoundedRect(x - 18 + tip, y - 27 - tip, 36, 8, 3);
+  g.lineStyle(2, 0x2e2b33, 1); g.strokeRoundedRect(x - 22 + tip, y - 30 - tip, 44, 50, 5);
+  // A carved paw print, so it reads as "the T-Rex's job".
+  g.fillStyle(0x5d5963, 1);
+  g.fillCircle(x + tip, y - 8 - tip, 6);
+  for (const ox of [-8, 0, 8]) g.fillCircle(x + ox + tip, y - 18 - tip + Math.abs(ox) * 0.25, 3);
+  // A thin glowing crack.
+  g.lineStyle(2, 0xff8a2a, 0.9);
+  const cx = x + (seed % 2 ? 12 : -12) + tip;
+  g.beginPath(); g.moveTo(cx, y + 2 - tip); g.lineTo(cx + 3, y + 9 - tip); g.lineTo(cx - 2, y + 16 - tip); g.strokePath();
+}
 
 export function drawBoulder(g: G, x: number, y: number, seed: number, snow = false) {
   if (snow) {

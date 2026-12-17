@@ -194,6 +194,53 @@ test('Snow is locked until enough stars are earned, then can be picked and playe
   expectNoProblems(problems);
 });
 
+test('the Volcano is locked until enough stars are earned, then can be picked and played', async ({ page }) => {
+  const problems = await openGame(page);
+  await expect(page.locator('#biome-volcano')).toBeDisabled();
+  await expect(page.locator('#biome-volcano')).toContainText('25');
+
+  await page.evaluate(() => localStorage.setItem('trex-unicorn-profile-v1', JSON.stringify({ stars: 25 })));
+  await page.reload();
+  await expect(page.locator('#biome-volcano')).toBeEnabled();
+  await page.click('#biome-volcano');
+  await expect(page.locator('#tier-note')).toContainText('Volcano');
+  await pick(page, 'trex');
+  expect(await peek(page, (g) => [g.session.mission.biome, g.session.world.level.biome])).toEqual(['volcano', 'volcano']);
+  await page.reload();
+  await expect(page.locator('#resume')).toContainText('Volcano');
+  // Records has a place for Volcano missions.
+  await page.click('#open-records');
+  await expect(page.locator('#records')).toContainText('Volcano');
+  expectNoProblems(problems);
+});
+
+test('the T-Rex shoves a stone block over by walking into it', async ({ page }) => {
+  // Volcano seed 1, level 2 has stone blocks in a doorway.
+  const problems = await openGame(page, '?seed=1&level=2&biome=volcano');
+  await pick(page, 'trex');
+  // Stand the T-Rex beside a block (no enemies about, partner kept still) and find which way the block is.
+  const key = await page.evaluate(`(() => {
+    const w = window.__game.session.world, h = w.heroes[0];
+    w.enemies.length = 0;
+    const step = w.step;
+    w.step = function (dt, inp) { inp[1] = { mx: 0, my: 0 }; return step.call(this, dt, inp); };
+    const b = w.squares(10)[0];
+    for (const [ox, oy, k] of [[-60, 0, 'd'], [60, 0, 'a'], [0, -60, 's'], [0, 60, 'w']]) {
+      if (w.canStand(b.x + ox, b.y + oy, h.r)) { h.x = b.x + ox; h.y = b.y + oy; h.safeX = h.x; h.safeY = h.y; h.warp++; return k; }
+    }
+    return '';
+  })()`) as string;
+  expect(key).not.toBe('');
+  const blocks = () => peek(page, (g) => g.session.world.squares(10).length);
+  const before = await blocks();
+  expect(before).toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  expect(await blocks()).toBe(before); // standing beside it does nothing
+  await page.keyboard.down(key); await page.waitForTimeout(1200); await page.keyboard.up(key);
+  expect(await blocks()).toBe(before - 1);
+  expectNoProblems(problems);
+});
+
 test('the Unicorn shatters a wall of ice with JAB', async ({ page }) => {
   // Snow seed 1, level 2 has an ice wall (the address option opens Snow without the stars).
   const problems = await openGame(page, '?seed=1&level=2&biome=snow');
