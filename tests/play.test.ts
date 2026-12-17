@@ -24,6 +24,30 @@ describe('two computer partners', () => {
   }
 });
 
+describe('the Snow biome', () => {
+  it('can be finished by two computer partners', () => {
+    for (const seed of [1, 2]) {
+      for (let index = 1; index <= 5; index++) {
+        const w = new World(generateLevel(seed, index, 1, 0, 'snow'));
+        run(w, 600, bots);
+        expect(w.status, `snow seed ${seed} level ${index}`).toBe('won');
+      }
+    }
+  }, SLOW);
+
+  it('can be finished as either animal with the follow-along partner', () => {
+    for (const player of [0, 1]) {
+      for (const seed of [5]) {
+        for (let index = 1; index <= 5; index++) {
+          const w = new World(generateLevel(seed, index, 1, 0, 'snow'));
+          run(w, 420, (w) => [botInput(w, 0, { hunt: player === 0 }), botInput(w, 1, { hunt: player === 1 })]);
+          expect(w.status, `snow seed ${seed} level ${index} player ${player}`).toBe('won');
+        }
+      }
+    }
+  }, SLOW);
+});
+
 describe('solo play', () => {
   // A stand-in for the player explores and walks up to obstacles; the other animal is the
   // ordinary follow-along partner the player gets in the real game.

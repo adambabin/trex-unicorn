@@ -27,6 +27,7 @@
   #menu { background: linear-gradient(#8fd16a, #58ad5c); }
   #end, #shop, #records { background: rgba(27, 27, 47, 0.55); }
   .wallet { display: flex; gap: 10px; justify-content: center; align-items: center; margin: 0 0 clamp(6px, 2vmin, 12px); font-weight: 800; font-size: clamp(14px, 3.6vmin, 18px); color: #fff; text-shadow: 0 2px 0 #1b1b2f, 0 0 2px #1b1b2f; }
+  .choices { display: flex; gap: 8px 22px; justify-content: center; flex-wrap: wrap; }
   .tiers { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
   .tiers .btn:disabled { opacity: 0.6; box-shadow: none; }
   .tier-note { margin: 5px 0 clamp(6px, 2vmin, 12px); font-weight: 600; font-size: clamp(11px, 2.8vmin, 14px); }
@@ -99,11 +100,11 @@
   <div class="panel scroll">
     <p id="turn-hint">📱 Turn your phone sideways to play</p>
     <h1>T-Rex and Unicorn</h1>
-    <p class="sub">A mission is five jungle levels, different every time. Pick your animal. A friend or the computer plays the other one.</p>
+    <p class="sub">A mission is five levels, different every time. Pick your animal. A friend or the computer plays the other one.</p>
     <div class="wallet"><span id="wallet"></span>
       <button id="open-shop" class="btn alt small">Upgrades</button>
       <button id="open-records" class="btn alt small">Records</button></div>
-    <div id="tiers" class="tiers"></div>
+    <div class="choices"><div id="biomes" class="tiers"></div><div id="tiers" class="tiers"></div></div>
     <p id="tier-note" class="tier-note"></p>
     <button id="resume" class="btn" hidden style="margin-bottom:12px"></button>
     <div class="picks">

@@ -179,6 +179,28 @@ const LOCKS: Record<LockType, () => void> = {
     expect(w.opened[lock.id]).toBe(true);
     expect(vines.every((s) => w.tiles[s.i] === T.Floor)).toBe(true);
   },
+  ice: () => {
+    const { w, lock } = withLock('ice');
+    const ice = squaresOf(w, lock.id).filter((s) => w.tiles[s.i] === T.Ice);
+    expect(ice.length).toBeGreaterThan(0);
+    tryEverything(w, 0, ice[0].x, ice[0].y); // the T-Rex bites and stomps for nothing
+    expect(ice.every((s) => w.tiles[s.i] === T.Ice)).toBe(true);
+    const uni = w.heroes[1];
+    putNear(w, uni, ice[0].x, ice[0].y);
+    const room = w.roomOf(uni);
+    play(w, 1.5, hold({}, { special: true, mx: Math.sign(ice[0].x - uni.x), my: Math.sign(ice[0].y - uni.y) })); // nor can it be flown over
+    play(w, 0.5);
+    expect(w.roomOf(uni)).toBe(room);
+    expect(ice.every((s) => w.tiles[s.i] === T.Ice)).toBe(true);
+    for (let i = 0; i < 8 && !w.opened[lock.id]; i++) { // the horn shatters it, one square at a time
+      const left = ice.find((s) => w.tiles[s.i] === T.Ice)!;
+      putNear(w, uni, left.x, left.y);
+      uni.flying = false; uni.atkCd = 0;
+      play(w, 0.5, hold({}, attack));
+    }
+    expect(w.opened[lock.id]).toBe(true);
+    expect(ice.every((s) => w.tiles[s.i] === T.Floor)).toBe(true);
+  },
   river: () => {
     const { w, lock } = withLock('river');
     const crystal = w.crystals.find((c) => c.lock === lock.id)!;

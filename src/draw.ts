@@ -3,6 +3,7 @@
 // (0, 0); the game flips and moves it into place.
 
 import * as Phaser from 'phaser';
+import type { Biome } from './sim/level';
 import type { Enemy, Hero } from './sim/world';
 
 type G = Phaser.GameObjects.Graphics;
@@ -272,8 +273,24 @@ export const COLORS = {
   grassA: 0x8fd16a, grassB: 0x86c861, wall: 0x2f6b3a, canopy: 0x3f8f4a, canopyLight: 0x58ad5c,
   water: 0x4fb3e8, waterDeep: 0x3b9bd6, bank: 0x6aa84f, log: 0x9c6b3f, logDark: 0x7a5230,
 };
+/** The same list of colours for the Snow biome: snow underfoot, frosted pines, freezing water. */
+const SNOW_COLORS: typeof COLORS = {
+  grassA: 0xdfeaf5, grassB: 0xd3e1ef, wall: 0x54708c, canopy: 0x3f7566, canopyLight: 0xffffff,
+  water: 0x3f86c4, waterDeep: 0x2f6fae, bank: 0xbfe0f5, log: 0x9c6b3f, logDark: 0x7a5230,
+};
+export const palette = (biome: Biome): typeof COLORS => (biome === 'snow' ? SNOW_COLORS : COLORS);
 
-export function drawBoulder(g: G, x: number, y: number, seed: number) {
+export function drawBoulder(g: G, x: number, y: number, seed: number, snow = false) {
+  if (snow) {
+    // In the snow the same obstacle is a packed snowdrift, for the T-Rex to stomp flat.
+    g.fillStyle(0x4a6a8a, 0.2); g.fillEllipse(x, y + 16, 50, 14);
+    g.fillStyle(0xa9c7e3, 1); g.fillEllipse(x, y + 2, 48, 38);
+    g.lineStyle(2, 0x6f97c0, 1); g.strokeEllipse(x, y + 2, 48, 38);
+    g.fillStyle(0xffffff, 1); g.fillEllipse(x - 4, y - 6, 36, 24); g.fillEllipse(x + 10 - (seed % 5), y + 2, 22, 16);
+    g.lineStyle(2, 0x9fbfdc, 1);
+    g.beginPath(); g.moveTo(x - 14, y + 10); g.lineTo(x - 4, y + 6); g.lineTo(x + 8, y + 11); g.strokePath();
+    return;
+  }
   g.fillStyle(0x0b2a12, 0.22); g.fillEllipse(x, y + 16, 46, 14);
   g.fillStyle(0x8d99ae, 1); g.fillEllipse(x, y, 46, 40);
   g.fillStyle(0xa9b4c6, 1); g.fillEllipse(x - 6, y - 7, 26, 18);
@@ -294,19 +311,35 @@ export function drawCrystal(g: G, x: number, y: number, active: boolean, time: n
 }
 
 /** A wall of thorny vines. Only the T-Rex can chew through it. */
-export function drawVine(g: G, x: number, y: number, time: number, seed: number) {
-  const sway = Math.sin(time * 2 + seed) * 2;
+export function drawVine(g: G, x: number, y: number, time: number, seed: number, snow = false) {
+  // In the snow the vines are frozen stiff: paler, and they do not sway.
+  const sway = snow ? 0 : Math.sin(time * 2 + seed) * 2;
   g.fillStyle(0x0b2a12, 0.22); g.fillEllipse(x, y + 18, 48, 12);
-  g.lineStyle(7, 0x2f7d3b, 1);
+  g.lineStyle(7, snow ? 0x5f8f96 : 0x2f7d3b, 1);
   for (let i = -1; i <= 1; i++) {
     g.beginPath(); g.moveTo(x + i * 15, y + 20); g.lineTo(x + i * 15 + sway, y); g.lineTo(x + i * 15 - sway, y - 22); g.strokePath();
   }
-  g.lineStyle(5, 0x3d9a4a, 1);
+  g.lineStyle(5, snow ? 0x8fbfc4 : 0x3d9a4a, 1);
   g.beginPath(); g.moveTo(x - 22, y - 10); g.lineTo(x - 6, y + 2 + sway); g.lineTo(x + 8, y - 12); g.lineTo(x + 22, y + 4); g.strokePath();
   // Thorns and a couple of leaves.
   g.fillStyle(0xfff3c4, 1);
   for (const [tx, ty] of [[-16, -14], [-2, 6], [12, -16], [18, 10], [-14, 12]]) g.fillTriangle(x + tx - 3, y + ty, x + tx + 3, y + ty, x + tx, y + ty - 7);
-  g.fillStyle(0x58ad5c, 1); g.fillEllipse(x - 8 + sway, y - 20, 14, 8); g.fillEllipse(x + 12 - sway, y - 2, 14, 8);
+  g.fillStyle(snow ? 0xffffff : 0x58ad5c, 1); g.fillEllipse(x - 8 + sway, y - 20, 14, 8); g.fillEllipse(x + 12 - sway, y - 2, 14, 8);
+}
+
+/** A wall of ice (Snow). Only the Unicorn's horn can shatter it. */
+export function drawIce(g: G, x: number, y: number, time: number, seed: number) {
+  const glint = 0.5 + Math.sin(time * 3 + seed * 1.7) * 0.5;
+  g.fillStyle(0x4a6a8a, 0.2); g.fillEllipse(x, y + 20, 50, 12);
+  // Three tall shards side by side.
+  for (const [ox, h] of [[-15, 34], [0, 44], [15, 30]]) {
+    g.fillStyle(0x8fd3f4, 0.92);
+    g.fillPoints([{ x: x + ox - 9, y: y + 20 }, { x: x + ox - 6, y: y + 20 - h + 8 }, { x: x + ox, y: y + 20 - h }, { x: x + ox + 7, y: y + 20 - h + 10 }, { x: x + ox + 9, y: y + 20 }] as Phaser.Math.Vector2[], true);
+    g.fillStyle(0xffffff, 0.55);
+    g.fillPoints([{ x: x + ox - 6, y: y + 18 }, { x: x + ox - 4, y: y + 20 - h + 9 }, { x: x + ox, y: y + 20 - h + 2 }, { x: x + ox - 1, y: y + 18 }] as Phaser.Math.Vector2[], true);
+  }
+  g.lineStyle(2, 0x4aa3d8, 1); g.strokeRoundedRect(x - 24, y + 12, 48, 10, 4);
+  g.fillStyle(0xffffff, 0.3 + glint * 0.6); g.fillCircle(x + 4, y - 12, 2.5 + glint * 1.5);
 }
 
 /** A stone gate that shuts a fight room, or waits for two pressure plates. */

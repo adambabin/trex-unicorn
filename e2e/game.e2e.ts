@@ -176,6 +176,51 @@ test('harder tiers are locked until enough stars are earned, then can be picked'
   expectNoProblems(problems);
 });
 
+test('Snow is locked until enough stars are earned, then can be picked and played', async ({ page }) => {
+  const problems = await openGame(page);
+  await expect(page.locator('#biome-jungle')).toBeEnabled();
+  await expect(page.locator('#biome-snow')).toBeDisabled();
+
+  await page.evaluate(() => localStorage.setItem('trex-unicorn-profile-v1', JSON.stringify({ stars: 10 })));
+  await page.reload();
+  await expect(page.locator('#biome-snow')).toBeEnabled();
+  await page.click('#biome-snow');
+  await expect(page.locator('#tier-note')).toContainText('Snow');
+  await pick(page, 'unicorn');
+  expect(await peek(page, (g) => [g.session.mission.biome, g.session.world.level.biome])).toEqual(['snow', 'snow']);
+  // Leaving and coming back offers to continue the Snow mission.
+  await page.reload();
+  await expect(page.locator('#resume')).toContainText('Snow');
+  expectNoProblems(problems);
+});
+
+test('the Unicorn shatters a wall of ice with JAB', async ({ page }) => {
+  // Snow seed 1, level 2 has an ice wall (the address option opens Snow without the stars).
+  const problems = await openGame(page, '?seed=1&level=2&biome=snow');
+  await pick(page, 'unicorn');
+  const ICE = 9;
+  /** Stand one animal two squares from the ice, with the other far away so the computer partner cannot help. */
+  const standBy = (who: number) => page.evaluate(`(() => {
+    const w = window.__game.session.world; w.enemies.length = 0;
+    const t = w.squares(${ICE})[0], tx = Math.floor(t.x / 48), ty = Math.floor(t.y / 48);
+    for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) {
+      if (w.tileAt(tx + dx, ty + dy) !== 0 || w.tileAt(tx + dx / 2, ty + dy / 2) !== 0) continue;
+      const h = w.heroes[${who}]; h.x = (tx + dx / 2 + 0.5) * 48 + dx * 10; h.y = (ty + dy / 2 + 0.5) * 48 + dy * 10; h.safeX = h.x; h.safeY = h.y; h.warp++;
+      return true;
+    }
+    return false;
+  })()`);
+  const iceLeft = () => peek(page, (g) => g.session.world.squares(9).length);
+  expect(await iceLeft()).toBeGreaterThan(0);
+  const before = await iceLeft();
+  expect(await standBy(1)).toBe(true);
+  for (let i = 0; i < 6 && (await iceLeft()) > 0; i++) {
+    await page.keyboard.down('j'); await page.waitForTimeout(120); await page.keyboard.up('j'); await page.waitForTimeout(450);
+  }
+  expect(await iceLeft()).toBeLessThan(before);
+  expectNoProblems(problems);
+});
+
 test('the computer can play a whole level from start to finish on screen', async ({ page }) => {
   test.setTimeout(240_000);
   const problems = await openGame(page, '?seed=1&level=1&auto=1');

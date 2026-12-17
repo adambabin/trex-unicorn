@@ -61,6 +61,29 @@ describe('the mission in progress', () => {
     expect([1, 2, 3]).toContain(b.session.world.level.tier);
   });
 
+  it('remembers which biome the mission is in, and treats a nonsense biome as the jungle', async () => {
+    const a = await openSession();
+    a.newMission('trex', 12, 1, 1, 'snow');
+    expect(a.session.world.level.biome).toBe('snow');
+    vi.resetModules();
+    const b = await openSession();
+    expect(b.savedMission()!.biome).toBe('snow');
+    b.resumeMission(b.savedMission()!);
+    expect(b.session.world.level.biome).toBe('snow');
+    // A save from before biomes existed, or a damaged one, is a jungle mission.
+    b.resumeMission({ seed: 12, index: 2, kind: 'trex', stars: [1] });
+    expect(b.session.world.level.biome).toBe('jungle');
+    b.resumeMission({ seed: 12, index: 2, kind: 'trex', stars: [1], biome: 'moon' as never });
+    expect(b.session.world.level.biome).toBe('jungle');
+  });
+
+  it('a new mission never starts in a biome the player has not opened', async () => {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ stars: 3, biome: 'snow' }));
+    const s = await openSession();
+    s.newMission('unicorn', 8);
+    expect(s.session.mission.biome).toBe('jungle');
+  });
+
   it('a new mission never starts on a tier the player has not opened', async () => {
     localStorage.setItem(PROFILE_KEY, JSON.stringify({ stars: 3, tier: 3 }));
     const s = await openSession();
@@ -171,6 +194,22 @@ describe('the saved profile', () => {
     expect(brave).toBeGreaterThan(plain);
   });
 
+  it('opens Snow with stars, remembers it once picked, and keeps Snow records apart', async () => {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify({ stars: 9 }));
+    const a = await openProfile();
+    expect(a.chooseBiome('snow')).toBe(false); // one star short
+    expect(a.profile.biome).toBe('jungle');
+    a.earnLevel(1, 1, 0, 60);
+    expect(a.chooseBiome('snow')).toBe(true);
+    expect(a.chooseBiome('moon' as never)).toBe(false);
+    a.earnMission(11, 1, 'snow'); a.earnMission(7, 1, 'jungle');
+    vi.resetModules();
+    const b = await openProfile();
+    expect(b.profile.biome).toBe('snow');
+    expect(b.profile.bestSnow).toEqual([11, 0, 0]);
+    expect(b.profile.bestByTier).toEqual([7, 0, 0]);
+  });
+
   it('never sells an upgrade the player cannot afford or already has in full', async () => {
     localStorage.setItem(PROFILE_KEY, JSON.stringify({ gems: 10000 }));
     const p = await openProfile();
@@ -196,6 +235,9 @@ describe('the saved profile', () => {
       expect(p.bestTimes.length).toBe(5);
       expect([1, 2, 3]).toContain(p.tier);
       expect(p.bestByTier.length).toBe(3);
+      expect(p.bestSnow.length).toBe(3);
+      for (const n of p.bestSnow) expect(Number.isInteger(n) && n >= 0, `${junk} gave ${n}`).toBe(true);
+      expect(['jungle', 'snow']).toContain(p.biome);
       for (const n of p.bestByTier) expect(Number.isInteger(n) && n >= 0, `${junk} gave ${n}`).toBe(true);
       for (const kind of ['trex', 'unicorn'] as const) {
         for (const v of Object.values(p.ups[kind])) expect([0, 1, 2]).toContain(v);

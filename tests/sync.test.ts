@@ -2,7 +2,7 @@
 // other with a delay, the way two phones would, and must end up agreeing.
 import { describe, expect, it } from 'vitest';
 import { botInput } from '../src/sim/bot';
-import { generateLevel } from '../src/sim/level';
+import { Biome, T, generateLevel } from '../src/sim/level';
 import { GuestSync, HostSync, Report, Snapshot } from '../src/sim/sync';
 import { Input, World, noInput } from '../src/sim/world';
 import { SLOW, watch } from './helpers';
@@ -13,9 +13,10 @@ import { SLOW, watch } from './helpers';
  * joining, or after dropping out. The computer plays the guest's animal on the host meanwhile, and
  * when the guest (re)joins it starts from a fresh copy of the level, exactly as the real game does.
  */
-function playOnline(seed: number, index: number, guestIdx: number, lag: number, seconds = 400, ghostIdx = -1, away: number[][] = []) {
-  const host = new World(generateLevel(seed, index));
-  let guest = new World(generateLevel(seed, index));
+function playOnline(seed: number, index: number, guestIdx: number, lag: number, seconds = 400, ghostIdx = -1, away: number[][] = [], biome: Biome = 'jungle') {
+  const make = () => new World(generateLevel(seed, index, 1, 0, biome));
+  const host = make();
+  let guest = make();
   const hs = new HostSync();
   let gs = new GuestSync(guestIdx);
   const toGuest: { at: number; msg: string }[] = [], toHost: { at: number; msg: string }[] = [];
@@ -41,7 +42,7 @@ function playOnline(seed: number, index: number, guestIdx: number, lag: number, 
       // (Re)joining: the host starts sending everything again, and the guest builds the level afresh.
       connected = true;
       hs.reset();
-      guest = new World(generateLevel(seed, index));
+      guest = make();
       gs = new GuestSync(guestIdx);
       guestInput = noInput();
     }
@@ -99,6 +100,19 @@ describe('online play', () => {
         }
       }, SLOW);
     }
+  }
+
+  for (const guestIdx of [0, 1]) {
+    it(`host and guest agree in the Snow, ice walls included, guest as the ${guestIdx ? 'unicorn' : 'T-Rex'}`, () => {
+      // Snow seed 1 level 2 has a wall of ice; when the guest is the Unicorn, the guest is the one who shatters it.
+      const r = playOnline(1, 2, guestIdx, 6, 400, -1, [], 'snow');
+      expect(r.host.level.locks.some((k) => k.type === 'ice')).toBe(true);
+      expect(r.host.status).toBe('won');
+      expect(r.guest.status).toBe('won');
+      expect(r.host.tiles.includes(T.Ice)).toBe(false);
+      expect(Array.from(r.guest.tiles)).toEqual(Array.from(r.host.tiles));
+      expect(r.guest.opened).toEqual(r.host.opened);
+    }, SLOW);
   }
 
   for (const [guestIdx, ghostIdx] of [[0, 0], [0, 1], [1, 0], [1, 1]]) {

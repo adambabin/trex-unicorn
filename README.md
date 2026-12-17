@@ -2,7 +2,7 @@
 
 A two-player co-op game for phones. One player is the T-Rex, the other is the Unicorn, and each can do things the other cannot.
 
-This is the third test build: a full mission of five jungle levels that are different every time, played with a friend online or with the computer as your partner. The full design is in [PLAN.md](PLAN.md).
+This is the third test build: a full mission of five levels that are different every time, in the Jungle or (once you have 10 stars) the Snow, played with a friend online or with the computer as your partner. The full design is in [PLAN.md](PLAN.md).
 
 Play it at https://adambabin.github.io/trex-unicorn/
 
@@ -28,6 +28,7 @@ Hold your phone sideways. (The menus also work with the phone upright, so you ca
 - **Together moves:** while the two animals are close (a faint gold thread joins them), a third button lights up. The T-Rex gets **RAM**: a short charge that cannot be hurt and knocks enemies aside. The Unicorn gets **SHIELD**: two blue hearts that soak up hits for 8 seconds. Each takes 12 seconds to recharge. Apart, the button is dim; tap COME to call the computer partner over.
 - **Relics (Level 5):** two relics are hidden in side rooms before the Beetle King. Each one powers up one animal for the rest of the level, and each animal has to fetch the other's. The T-Rex's amber tooth sits on an island, so the Unicorn flies over to grab it: it gives the T-Rex **Quake Stomp** (a wider Stomp that keeps the Beetle King's armour cracked twice as long) and **Tail Sweep** (CHOMP knocks flying wasps down). The Unicorn's rainbow star sits inside a ring of boulders, so the T-Rex stomps them and picks it up: it gives the Unicorn **Rainbow Horn** (JAB and the landing dive hit harder). A powered animal glows in its relic's colour. The relics are optional: the Beetle King can be beaten without them.
 - **Gems and upgrades:** every beaten enemy drops a gem, and each star at the end of a level is worth 3 more (5 on Brave missions, 8 on Legend). Spend them on the menu under **Upgrades**: more hearts, a quicker Stomp or longer flight, and a harder bite or jab, for each animal. Upgrades are saved on your phone and stay with you whoever you play with; in solo play the computer partner uses the ones you bought for its animal. **Records** shows your star total, missions finished and fastest times.
+- **Snow (part-built):** at 10 stars a second place opens: pick **Snow** on the menu. It has its own room shapes and look, snowdrifts in place of boulders (STOMP flattens them), frozen vines (CHOMP), and one new lock: a **wall of ice** in a doorway that only the Unicorn's JAB can shatter, one piece at a time. It cannot be flown over. For now the enemies and the boss are still the jungle's; Snow's own are the next piece of work. Records keeps Snow's best missions separately.
 - **Harder missions:** stars add up and are never spent. At 15 stars the **Brave** mission opens and at 40 the **Legend** mission: more enemies, wasps from the first level, a tougher Beetle King, and more gems per star. Pick the tier on the menu before choosing your animal; Records keeps your best mission at each tier.
 - Up to three stars per level: one for finishing, one if nobody lost all their hearts, one for beating the target time.
 - Leave part-way and the menu offers to continue the mission from the level you were on.

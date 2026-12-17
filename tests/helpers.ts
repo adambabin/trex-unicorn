@@ -34,6 +34,13 @@ export function findLevel(name: string, want: (l: Level) => boolean): Level {
       if (want(l)) level = l;
     }
   }
+  // Some things only exist in the Snow biome.
+  for (let seed = 1; seed <= 40 && !level; seed++) {
+    for (let index = 1; index <= 5 && !level; index++) {
+      const l = generateLevel(seed, index, 1, 0, 'snow');
+      if (want(l)) level = l;
+    }
+  }
   if (!level) throw new Error(`no generated level has: ${name}`);
   found.set(name, level);
   return level;

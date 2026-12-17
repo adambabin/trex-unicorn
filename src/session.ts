@@ -1,7 +1,8 @@
 // What the game screen and the buttons-and-hearts layer both need to know,
 // plus where the player is in the current mission (five levels in a row).
 
-import { Level, generateLevel } from './sim/level';
+import { biomeOpen } from './sim/biomes';
+import { Biome, Level, cleanBiome, generateLevel } from './sim/level';
 import { cleanTier, highestTier, tierInfo } from './sim/tiers';
 import { Loadout } from './sim/upgrades';
 import { HeroKind, Input, World, noInput } from './sim/world';
@@ -22,9 +23,11 @@ export interface Mission {
   retry?: number;
   /** How hard the mission is: 1 Explorer, 2 Brave, 3 Legend. Missing means 1. */
   tier?: number;
+  /** Where the mission is set. Missing means the jungle. */
+  biome?: Biome;
 }
 
-function build(m: Mission): Level { return generateLevel(m.seed, m.index, cleanTier(m.tier), m.retry ?? 0); }
+function build(m: Mission): Level { return generateLevel(m.seed, m.index, cleanTier(m.tier), m.retry ?? 0, cleanBiome(m.biome)); }
 
 const firstMission: Mission = { seed: 1, index: 1, kind: 'trex', stars: [] };
 
@@ -73,9 +76,10 @@ export function startLevel(ups?: Loadout[]) {
 }
 
 /** A new mission at the tier chosen on the menu (never one the player has not opened yet). */
-export function newMission(kind: HeroKind, seed = Math.floor(Math.random() * 1e9) + 1, index = 1, tier = Math.min(profile.tier, highestTier(profile.stars))) {
+export function newMission(kind: HeroKind, seed = Math.floor(Math.random() * 1e9) + 1, index = 1, tier = Math.min(profile.tier, highestTier(profile.stars)),
+  biome: Biome = biomeOpen(profile.biome, profile.stars) ? profile.biome : 'jungle') {
   tier = cleanTier(tier);
-  session.mission = { seed, index, kind, stars: [], tier };
+  session.mission = { seed, index, kind, stars: [], tier, biome: cleanBiome(biome) };
   saveMission();
   startLevel();
 }

@@ -2,7 +2,7 @@
 // creatures and the effects.
 
 import * as Phaser from 'phaser';
-import { COLORS, drawBeacon, drawBeetle, drawBoss, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawHeart, drawPlant, drawPlate, drawRelic, drawShrine, drawTrex, drawUnicorn, drawVine, drawWasp } from './draw';
+import { drawBeacon, drawBeetle, drawBoss, drawBoulder, drawCrystal, drawEgg, drawExit, drawGate, drawHeart, drawIce, drawPlant, drawPlate, drawRelic, drawShrine, drawTrex, drawUnicorn, drawVine, drawWasp , palette } from './draw';
 import { guestFrame, hostAfterFrame, hostRemoteInput, online } from './online';
 import { say as banner, session } from './session';
 import { sfx } from './sfx';
@@ -62,7 +62,7 @@ export class PlayScene extends Phaser.Scene {
 
     const cam = this.cameras.main;
     cam.setBounds(0, 0, w.cols * TILE, w.rows * TILE);
-    cam.setBackgroundColor(COLORS.wall);
+    cam.setBackgroundColor(palette(w.level.biome).wall);
     this.fitCamera();
     this.scale.on('resize', this.fitCamera, this);
     this.events.once('shutdown', () => this.scale.off('resize', this.fitCamera, this));
@@ -82,6 +82,7 @@ export class PlayScene extends Phaser.Scene {
     const x1 = Math.min(w.cols, x0 + CHUNK_W), y1 = Math.min(w.rows, y0 + CHUNK_H);
     const g = this.add.graphics().setDepth(-10);
     const top = this.add.graphics().setDepth(-9);
+    const snow = w.level.biome === 'snow', COLORS = palette(w.level.biome);
     let seed = 7 + x0 * 131 + y0 * 977;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) & 0xffff) / 0xffff;
     for (let ty = y0; ty < y1; ty++) {
@@ -90,6 +91,15 @@ export class PlayScene extends Phaser.Scene {
         if (t === T.Wall) {
           // Trees: a round leafy top that overlaps the squares around it.
           const cx = x + TILE / 2, cy = y + TILE / 2;
+          if (snow) {
+            // Pines under a cap of snow.
+            const jx = (rnd() - 0.5) * 8, jy = (rnd() - 0.5) * 8;
+            top.fillStyle(COLORS.canopy, 1); top.fillCircle(cx + jx, cy + jy, 30);
+            top.fillStyle(0x2f5f52, 1); top.fillCircle(cx + jx + 6, cy + jy + 8, 16);
+            top.fillStyle(COLORS.canopyLight, 1); top.fillEllipse(cx + jx - 3, cy + jy - 8, 40, 26);
+            top.fillStyle(0xdcebf7, 1); top.fillEllipse(cx + jx + 6, cy + jy - 3, 18, 9);
+            continue;
+          }
           top.fillStyle(COLORS.canopy, 1); top.fillCircle(cx + (rnd() - 0.5) * 8, cy + (rnd() - 0.5) * 8, 30);
           top.fillStyle(COLORS.canopyLight, 1); top.fillCircle(cx - 7 + rnd() * 4, cy - 8 + rnd() * 4, 14);
           continue;
@@ -105,6 +115,15 @@ export class PlayScene extends Phaser.Scene {
         }
         g.fillStyle((tx + ty) % 2 ? COLORS.grassA : COLORS.grassB, 1);
         g.fillRect(x, y, TILE, TILE);
+        if (snow) {
+          // Soft dips in the snow and the odd sparkle.
+          for (let i = 0; i < 2; i++) {
+            const px = x + 6 + rnd() * 36, py = y + 8 + rnd() * 34;
+            if (rnd() < 0.25) { g.fillStyle(0xffffff, 1); g.fillCircle(px, py, 2); }
+            else { g.fillStyle(0xc3d5e6, 1); g.fillEllipse(px, py, 12, 4); }
+          }
+          continue;
+        }
         // Grass tufts and the odd flower.
         for (let i = 0; i < 2; i++) {
           const px = x + 6 + rnd() * 36, py = y + 8 + rnd() * 34;
@@ -246,9 +265,14 @@ export class PlayScene extends Phaser.Scene {
       case 'miss': this.say(ev.x, ev.y - 30, 'too high!', '#ffd6a5'); break;
       case 'grounded': this.say(ev.x, ev.y - 50, 'grounded!', '#ffe066'); break;
       case 'boulder':
-        this.burst(ev.x, ev.y, 16, 0x8d99ae, 260, 8, 500);
+        this.burst(ev.x, ev.y, 16, w.level.biome === 'snow' ? 0xffffff : 0x8d99ae, 260, 8, 500);
         break;
-      case 'vine': this.burst(ev.x, ev.y, 12, 0x3d9a4a, 220, 6, 400); break;
+      case 'vine': this.burst(ev.x, ev.y, 12, w.level.biome === 'snow' ? 0x8fbfc4 : 0x3d9a4a, 220, 6, 400); break;
+      case 'ice':
+        this.burst(ev.x, ev.y - 6, 16, 0x8fd3f4, 280, 6, 500);
+        this.burst(ev.x, ev.y - 6, 8, 0xffffff, 200, 4, 300);
+        this.ring(ev.x, ev.y, 8, 50, 0.3, 0xffffff, 4);
+        break;
       case 'bridge':
         this.say(ev.x, ev.y - 50, 'A bridge drops!', '#fff07a');
         this.ring(ev.x, ev.y - 10, 10, 90, 0.5, 0xfff07a, 6);
@@ -350,6 +374,7 @@ export class PlayScene extends Phaser.Scene {
     // Water ripples, and everything that can change: bridges, boulders, vines, gates.
     const wg = this.waterG, og = this.objG;
     wg.clear(); og.clear();
+    const snow = w.level.biome === 'snow', COLORS = palette(w.level.biome);
     wg.lineStyle(2, 0xffffff, 0.35);
     // Flat things first, so standing things are drawn over them.
     for (const p of w.plates) if (inView(p)) drawPlate(og, p.x, p.y, p.heavy, p.down, time);
@@ -368,8 +393,9 @@ export class PlayScene extends Phaser.Scene {
             og.fillStyle(i % 2 ? COLORS.log : COLORS.logDark, 1);
             if (across) og.fillRoundedRect(x + i * 12, y - 3, 12, TILE + 6, 4); else og.fillRoundedRect(x - 3, y + i * 12, TILE + 6, 12, 4);
           }
-        } else if (t === T.Boulder) drawBoulder(og, x + TILE / 2, y + TILE / 2, ty + tx);
-        else if (t === T.Vine) drawVine(og, x + TILE / 2, y + TILE / 2, time, tx + ty);
+        } else if (t === T.Boulder) drawBoulder(og, x + TILE / 2, y + TILE / 2, ty + tx, snow);
+        else if (t === T.Vine) drawVine(og, x + TILE / 2, y + TILE / 2, time, tx + ty, snow);
+        else if (t === T.Ice) drawIce(og, x + TILE / 2, y + TILE / 2, time, tx + ty);
         else if (t === T.Gate) drawGate(og, x + TILE / 2, y + TILE / 2, w.level.tag[ty * w.cols + tx] >= 0);
       }
     }
