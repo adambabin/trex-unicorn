@@ -14,7 +14,9 @@
 // it only turns a World into plain data and back.
 
 import type { EnemyKind } from './level';
-import { Enemy, GameEvent, Hero, Input, World, noInput } from './world';
+import { Enemy, GameEvent, Hero, Input, TUNE, World, noInput } from './world';
+
+const TEAM_COOLDOWN = TUNE.team.cooldown;
 
 const KINDS: EnemyKind[] = ['beetle', 'plant', 'wasp', 'boss'];
 const STATES: Enemy['state'][] = ['idle', 'chase', 'windup', 'strike', 'recover'];
@@ -93,7 +95,7 @@ export class HostSync {
       h: w.heroes.map((h, i) => [
         r0(h.x), r0(h.y), r2(h.fx), r2(h.fy), h.hp, h.lives, HERO_STATES.indexOf(h.state), r2(h.respawn), r2(h.inv),
         h.flying ? 1 : 0, r2(h.stamina), h.moving ? 1 : 0, r2(h.atkAnim), r2(h.spAnim), r2(h.spPending), r2(h.spCd),
-        h.emote, r2(h.emoteT), h.wentOut ? 1 : 0, this.epoch[i], r2(h.haunt), r2(h.atkCd),
+        h.emote, r2(h.emoteT), h.wentOut ? 1 : 0, this.epoch[i], r2(h.haunt), r2(h.atkCd), r2(h.teamCd), r2(h.dash), h.shield, r2(h.shieldT),
       ]),
       e: [], ids: w.enemies.map((e) => e.id),
       pg: [r2(w.pingT), w.pingBy],
@@ -125,7 +127,7 @@ export class HostSync {
   /** The guest's controls for this moment, and its animal moved to where the guest says it is. */
   applyReport(w: World, idx: number, rep: Report): Input {
     const h = w.heroes[idx];
-    const [mx, my, attack, special, ping, emote] = rep.i;
+    const [mx, my, attack, special, ping, emote, team] = rep.i;
     if (h.state !== 'dead' && rep.ep === this.epoch[idx]) {
       const [x, y, fx, fy] = rep.p;
       // Believe the guest about where it is, unless that spot is inside something solid on the host's map
@@ -136,7 +138,7 @@ export class HostSync {
         this.rejected = 0;
       } else if (++this.rejected > 20) { this.rejected = 0; this.epoch[idx]++; }
     }
-    return { mx, my, attack: !!attack, special: !!special, ping: !!ping, emote };
+    return { mx, my, attack: !!attack, special: !!special, ping: !!ping, emote, team: !!team };
   }
 }
 
@@ -163,7 +165,7 @@ export class GuestSync {
       crystals: w.crystals.map((c) => c.active), plates: w.plates.map((p) => p.down), eggs: w.eggs.map((e) => e.taken), beacons: w.beacons.map((b) => b.lit),
       enemies: w.enemies.slice(),
       enemy: w.enemies.map((e) => ({ hp: e.hp, cracked: e.cracked, awake: e.awake, grounded: e.grounded, stun: e.stun, vx: e.vx, vy: e.vy, shell: e.shell, spook: e.spook })),
-      heroes: w.heroes.map((h) => ({ hp: h.hp, lives: h.lives, state: h.state, respawn: h.respawn, wentOut: h.wentOut, x: h.x, y: h.y, flying: h.flying })),
+      heroes: w.heroes.map((h) => ({ shield: h.shield, shieldT: h.shieldT, hp: h.hp, lives: h.lives, state: h.state, respawn: h.respawn, wentOut: h.wentOut, x: h.x, y: h.y, flying: h.flying })),
     };
 
     const inputs = [noInput(), noInput()];
@@ -191,7 +193,7 @@ export class GuestSync {
     });
     w.heroes.forEach((h, i) => {
       const k = keep.heroes[i];
-      h.hp = k.hp; h.lives = k.lives; h.wentOut = k.wentOut;
+      h.hp = k.hp; h.lives = k.lives; h.wentOut = k.wentOut; h.shield = k.shield; h.shieldT = k.shieldT;
       if (h.state !== k.state) { h.state = k.state; h.x = k.x; h.y = k.y; h.flying = k.flying; }
       if (h.state !== 'alive') h.respawn = k.respawn;
     });
@@ -202,7 +204,7 @@ export class GuestSync {
   /** Is this the sight or sound of one of the guest's own button presses? */
   private isMine(ev: GameEvent): boolean {
     if (ev.type === 'spook') return ev.hero === this.own;
-    return (this.own === 0 ? ['chomp', 'stomp'] : ['jab', 'dive']).includes(ev.type);
+    return (this.own === 0 ? ['chomp', 'stomp', 'ram'] : ['jab', 'dive', 'shield']).includes(ev.type);
   }
 
   /** Take in a snapshot from the host. */
@@ -215,9 +217,13 @@ export class GuestSync {
 
     s.h.forEach((row, i) => {
       const h = w.heroes[i];
-      const [x, y, fx, fy, hp, lives, state, respawn, inv, flying, stamina, moving, atkAnim, spAnim, spPending, spCd, emote, emoteT, wentOut, epoch, haunt, atkCd] = row;
+      const [x, y, fx, fy, hp, lives, state, respawn, inv, flying, stamina, moving, atkAnim, spAnim, spPending, spCd, emote, emoteT, wentOut, epoch, haunt, atkCd, teamCd, dash, shield, shieldT] = row;
       if (hp < h.hp) h.hurt = 0.3;
       h.hp = hp; h.lives = lives; h.respawn = respawn; h.wentOut = !!wentOut;
+      h.shield = shield; h.shieldT = shieldT;
+      // The together-only move's timer: my own press starts it here first, and the host's news of it arrives a moment later.
+      if (i !== this.own || !(h.teamCd > TEAM_COOLDOWN - 1 && teamCd <= 0)) h.teamCd = teamCd;
+      if (i !== this.own) h.dash = dash;
       const st = HERO_STATES[state];
       if (i === this.own) {
         // My own animal: I say where it is, unless the host has knocked it out, brought it back or moved it.
@@ -274,7 +280,7 @@ export class GuestSync {
   report(w: World, input: Input): Report {
     const h = w.heroes[this.own];
     return {
-      i: [r2(input.mx), r2(input.my), input.attack ? 1 : 0, input.special ? 1 : 0, input.ping ? 1 : 0, input.emote || 0],
+      i: [r2(input.mx), r2(input.my), input.attack ? 1 : 0, input.special ? 1 : 0, input.ping ? 1 : 0, input.emote || 0, input.team ? 1 : 0],
       p: [r0(h.x), r0(h.y), r2(h.fx), r2(h.fy)], s: r2(h.stamina), ep: this.epoch,
     };
   }

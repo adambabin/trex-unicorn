@@ -278,6 +278,10 @@ export class PlayScene extends Phaser.Scene {
         break;
       case 'heartDrop': this.burst(ev.x, ev.y - 10, 8, 0xff4d6d, 140, 4); break;
       case 'heart': this.say(ev.x, ev.y - 40, '+♥', '#ff8fa3'); this.ring(ev.x, ev.y, 6, 50, 0.4, 0xff4d6d, 4); break;
+      case 'ram': this.say(ev.x, ev.y - 70, 'RAM!', '#ffb347'); cam.shake(120, 0.006); break;
+      case 'shield': this.say(ev.x, ev.y - 70, 'Shield!', '#9be7ff'); this.ring(ev.x, ev.y, 10, 60, 0.4, 0x9be7ff, 6); break;
+      case 'shieldHit': this.ring(ev.x, ev.y, 30, 50, 0.25, 0x9be7ff, 6); break;
+      case 'shieldEnd': this.burst(ev.x, ev.y - 20, 10, 0x9be7ff, 160, 4); break;
       case 'gem': this.say(ev.x, ev.y - 30, '+💎', '#9be7ff'); break;
       case 'heroGhost':
         this.burst(ev.x, ev.y - 20, 26, 0xcfe8ff, 200, 6, -60);
@@ -387,6 +391,23 @@ export class PlayScene extends Phaser.Scene {
     // A ring under the animal you control, and the stomp reach while winding up.
     const me = w.heroes[session.player];
     if (me.state !== 'dead') { gf.lineStyle(3, 0xfff07a, me.state === 'ghost' ? 0.5 : 0.9); gf.strokeEllipse(me.x, me.y + 4, me.r * 2.6, me.r * 1.1); }
+    // While the two are close enough for the together-only moves, a soft gold thread joins them.
+    if (w.together()) {
+      const [a, b] = w.heroes;
+      gf.lineStyle(5, 0xfff07a, 0.16 + Math.sin(time * 4) * 0.06); gf.lineBetween(a.x, a.y + 4, b.x, b.y + 4);
+    }
+    for (const h of w.heroes) {
+      if (h.state !== 'alive') continue;
+      // The Unicorn's shield is a blue bubble; the ramming T-Rex leaves a streak behind it.
+      if (h.shield > 0 && !(h.shieldT < 2 && Math.floor(h.shieldT * 6) % 2)) {
+        gf.fillStyle(0x9be7ff, 0.2); gf.fillCircle(h.x, h.y - 14, h.r + 22);
+        gf.lineStyle(3, 0x9be7ff, 0.9); gf.strokeCircle(h.x, h.y - 14, h.r + 22);
+      }
+      if (h.dash > 0) {
+        gf.lineStyle(h.r * 1.6, 0xffb347, 0.35); gf.lineBetween(h.x, h.y, h.x - h.dashX * 90, h.y - h.dashY * 90);
+        if (Math.random() < 0.8) this.burst(h.x - h.dashX * 20, h.y + 10, 2, 0xc8b68a, 120, 4);
+      }
+    }
     // Spooked enemies get a shivering pale ring; a haunting ghost shows how far along it is.
     for (const e of w.enemies) {
       if (e.spook <= 0 || !inView(e)) continue;

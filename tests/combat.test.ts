@@ -81,3 +81,55 @@ describe('heart drops', () => {
     expect(w.hearts.length).toBe(0);
   });
 });
+
+describe('the together-only moves', () => {
+  const team = { ...noInput(), team: true };
+  it('do nothing when the partner is far away', () => {
+    const w = world();
+    const [rex, uni] = w.heroes;
+    uni.x = rex.x + TUNE.team.range + 60;
+    w.step(dt, [team, team]);
+    expect(rex.dash).toBe(0);
+    expect(uni.shield).toBe(0);
+    expect(rex.teamCd).toBe(0);
+  });
+
+  it('Ram: the T-Rex charges, bowls an enemy aside and cannot be hurt on the way', () => {
+    const w = world();
+    const rex = w.heroes[0];
+    const x0 = rex.x;
+    const plant = w.spawn('plant', rex.x + 110, rex.y, w.roomOf(rex));
+    plant.stun = 99;
+    rex.fx = 1; rex.fy = 0;
+    w.step(dt, [team, noInput()]);
+    expect(rex.dash).toBeGreaterThan(0);
+    w.hurtHero(rex, 1, rex.x + 10, rex.y);
+    expect(rex.hp).toBe(rex.maxHp);
+    for (let i = 0; i < 30; i++) w.step(dt, [team, noInput()]);
+    expect(rex.x - x0).toBeGreaterThan(60);
+    expect(plant.maxHp - plant.hp).toBe(TUNE.team.ramDamage);
+    // Holding the button does not fire it again, and it has to recharge.
+    expect(rex.dash).toBeLessThanOrEqual(0);
+    expect(rex.teamCd).toBeGreaterThan(TUNE.team.cooldown - 1);
+  });
+
+  it('Shield: blue hearts take the hits, then run out', () => {
+    const w = world();
+    const uni = w.heroes[1];
+    w.step(dt, [noInput(), team]);
+    expect(uni.shield).toBe(TUNE.team.shieldHearts);
+    for (let i = 0; i < TUNE.team.shieldHearts; i++) { uni.inv = 0; w.hurtHero(uni, 1, uni.x + 10, uni.y); }
+    expect(uni.hp).toBe(uni.maxHp);
+    expect(uni.shield).toBe(0);
+    uni.inv = 0; w.hurtHero(uni, 1, uni.x + 10, uni.y);
+    expect(uni.hp).toBe(uni.maxHp - 1);
+  });
+
+  it('Shield fades by itself after a while', () => {
+    const w = world();
+    const uni = w.heroes[1];
+    w.step(dt, [noInput(), team]);
+    for (let i = 0; i < (TUNE.team.shieldTime + 0.5) * 60; i++) w.step(dt, [noInput(), noInput()]);
+    expect(uni.shield).toBe(0);
+  });
+});
