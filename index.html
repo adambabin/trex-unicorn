@@ -81,6 +81,12 @@
   #net-chip[hidden] { display: none; }
   #net-chip .btn { padding: 3px 10px; font-size: 13px; box-shadow: none; border-width: 2px; }
   #invite[hidden] { display: none; }
+  /* The pause button, top middle while a level is on screen. */
+  #pause { position: fixed; left: 50%; top: max(6px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 9;
+    font-size: clamp(14px, 3.6vmin, 18px); padding: 2px 12px; box-shadow: 0 3px 0 #1b1b2f; opacity: 0.85; }
+  #pause:active { transform: translate(-50%, 2px); }
+  body:not(.playing) #pause { display: none; }
+  #paused { background: rgba(27, 27, 47, 0.55); z-index: 12; }
   /* Phones held upright: the menus work, but the game itself waits behind a "turn sideways" card. */
   #rotate { position: fixed; inset: 0; background: #2f6b3a; color: #fff; display: none; flex-direction: column; gap: 14px; align-items: center; justify-content: center; text-align: center; font-size: 22px; font-weight: 700; padding: 30px; z-index: 10; }
   #rotate .big { font-size: 64px; display: inline-block; animation: tip 2.2s ease-in-out infinite; }
@@ -136,6 +142,19 @@
       <button id="again" class="btn">Play again</button>
       <button id="swap" class="btn alt">Swap animal</button>
       <button id="to-menu" class="btn alt">Menu</button>
+    </div>
+  </div>
+</div>
+
+<button id="pause" class="btn alt" aria-label="Pause">⏸ Pause</button>
+
+<div id="paused" class="screen" hidden>
+  <div class="card">
+    <h2>Paused</h2>
+    <p id="paused-text"></p>
+    <div class="row">
+      <button id="keep-playing" class="btn">Keep playing</button>
+      <button id="quit" class="btn alt">Save and quit</button>
     </div>
   </div>
 </div>

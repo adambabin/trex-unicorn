@@ -102,7 +102,8 @@ export class UIScene extends Phaser.Scene {
     this.team.r = u * 0.08; this.team.x = this.special.x - u * 0.05; this.team.y = this.special.y - u * 0.24;
     this.emote.r = u * 0.06; this.emote.x = this.ping.x - u * 0.17; this.emote.y = this.ping.y - u * 0.03;
     this.emoteLabels.forEach((l) => l.setFontSize(Math.round(Math.max(16, u * 0.065))));
-    this.hint.setPosition(w / 2, u * 0.025 + this.safe.top).setWordWrapWidth(w * 0.44);
+    // (below the Pause button, which sits top middle)
+    this.hint.setPosition(w / 2, u * 0.11 + this.safe.top).setWordWrapWidth(w * 0.44);
     this.hint.setFontSize(Math.round(Math.max(13, u * 0.038)));
     this.labels.forEach((l) => l.setFontSize(Math.round(Math.max(11, u * 0.034))));
     this.banner.setPosition(w / 2, h * 0.3).setFontSize(Math.round(Math.max(18, u * 0.075))).setWordWrapWidth(w * 0.7);

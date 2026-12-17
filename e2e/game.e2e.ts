@@ -102,6 +102,59 @@ test('finishing a level pays out, moves on, and the mission can be continued aft
   expectNoProblems(problems);
 });
 
+test('the Pause button stops the level, and Save and quit goes back to the menu with the mission kept', async ({ page }) => {
+  const problems = await openGame(page, '?seed=3&level=2');
+  await pick(page, 'trex');
+  await page.click('#pause');
+  await expect(page.locator('#paused')).toBeVisible();
+  await expect(page.locator('#paused-text')).toContainText('Your mission is saved');
+  const t0 = await peek(page, (g) => g.session.world.time);
+  await page.waitForTimeout(600);
+  expect(await peek(page, (g) => g.session.world.time)).toBe(t0); // nothing moves while paused
+
+  await page.click('#keep-playing');
+  await expect(page.locator('#paused')).toBeHidden();
+  await page.waitForFunction((t) => window.__game.session.world.time > t + 0.3, t0);
+
+  // Escape on a keyboard opens it too.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#paused')).toBeVisible();
+  await page.click('#quit');
+  await expect(page.locator('#menu')).toBeVisible();
+  await expect(page.locator('#pause')).toBeHidden();
+  await expect(page.locator('#resume')).toContainText('Level 2 of 5 as the T-Rex');
+  await page.click('#resume');
+  await playing(page);
+  expect(await peek(page, (g) => [g.session.mission.seed, g.session.mission.index])).toEqual([3, 2]);
+  expectNoProblems(problems);
+});
+
+test('tapping an animal by accident and quitting straight away keeps the mission that was in progress', async ({ page }) => {
+  const problems = await openGame(page, '?seed=3&level=3');
+  await pick(page, 'trex'); // a mission at Level 3, saved on the phone
+  await page.click('#pause');
+  await page.click('#quit');
+  await expect(page.locator('#resume')).toContainText('Level 3 of 5 as the T-Rex');
+
+  // Oops: the Unicorn button starts a brand new mission.
+  await page.goto('./?seed=3');
+  await pick(page, 'unicorn');
+  expect(await peek(page, (g) => [g.session.mission.index, g.session.player])).toEqual([1, 1]);
+  await page.click('#pause');
+  await expect(page.locator('#paused-text')).toContainText('keeps your earlier mission (Level 3 of 5 as the T-Rex)');
+  await page.click('#quit');
+  await expect(page.locator('#resume')).toContainText('Level 3 of 5 as the T-Rex');
+
+  // Once a level of the new mission is won, the new mission is the one kept.
+  await page.goto('./?seed=3');
+  await pick(page, 'unicorn');
+  await winNow(page);
+  await expect(page.locator('#end-title')).toHaveText('Level 1 cleared!');
+  await page.click('#to-menu');
+  await expect(page.locator('#resume')).toContainText('Level 2 of 5 as the Unicorn');
+  expectNoProblems(problems);
+});
+
 test('losing a level offers another go with a new layout', async ({ page }) => {
   const problems = await openGame(page, '?seed=4&level=2');
   await pick(page, 'unicorn');
